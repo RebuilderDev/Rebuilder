@@ -1,6 +1,26 @@
 <?php
 if (!defined('_GNUBOARD_')) exit; // 개별 페이지 접근 불가
 
+// 그누보드 5.6.58부터 스킨이 검색에 쓰는 여분 필드는 현재 스킨에 한해 등록합니다.
+if (function_exists('get_sql_search_allowed_fields') && function_exists('add_replace')) {
+    add_replace('get_sql_search_allowed_fields', function ($fields) {
+        global $board_skin_path;
+
+        $skin = isset($board_skin_path) ? basename(str_replace('\\', '/', $board_skin_path)) : '';
+        $skin_fields = array(
+            'rb.deal_bbs' => array('wr_9', 'wr_10'),
+            'rb.recruit_bbs' => array('wr_8', 'wr_9', 'wr_10'),
+            'rb.badge_bbs' => array('wr_1'),
+        );
+
+        if (isset($skin_fields[$skin]) && is_array($fields)) {
+            $fields = array_merge($fields, $skin_fields[$skin]);
+        }
+
+        return $fields;
+    });
+}
+
 /**
  * 지정된 경로의 폴더 목록을 <select> 태그로 반환
  *
