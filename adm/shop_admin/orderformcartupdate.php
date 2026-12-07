@@ -148,6 +148,23 @@ if (in_array($_POST['ct_status'], $status_cancel)) {
                             if (!isset($pre_cancel_result['resultCode']) || $pre_cancel_result['resultCode'] !== '00') {
                                 $pre_cancel_code = !empty($pre_cancel_result['resultCode']) ? $pre_cancel_result['resultCode'] : 'COMMUNICATION_FAILED';
                                 $pre_cancel_message = !empty($pre_cancel_result['resultMsg']) ? $pre_cancel_result['resultMsg'] : 'KG이니시스 취소 응답을 확인하지 못했습니다.';
+                                if ($pre_cancel_is_part && $pre_cancel_code === 'COMMUNICATION_FAILED') {
+                                    $reason = is_string($pre_cancel_message) ? trim(preg_replace('/\s+/', ' ', strip_tags($pre_cancel_message))) : '';
+                                    if ($reason === '')
+                                        $reason = '응답 없음';
+
+                                    if (function_exists('shop_pg_part_cancel_unconfirmed'))
+                                        shop_pg_part_cancel_unconfirmed($pre_od, $pre_remaining, $reason);
+
+                                    // 그누보드 5.6.58 이하에서도 미확정 결과를 주문 이력에 남긴다.
+                                    $history = G5_TIME_YMDHIS.' '.$member['mb_id'].' PG '.$pre_od['od_settle_case']
+                                             .' 잔여금액 부분취소 '.number_format($pre_remaining).'원 결과 확인 필요: '.$reason."\n";
+                                    sql_query(" update {$g5['g5_shop_order_table']}
+                                                   set od_mod_history = concat(coalesce(od_mod_history, ''), '".sql_real_escape_string($history)."')
+                                                 where od_id = '".sql_real_escape_string($pre_od['od_id'])."' ", false);
+                                    alert('KG이니시스 잔여금액 부분취소 결과를 확인하지 못했습니다. 주문의 환불금액은 바꾸지 않았습니다.'
+                                        .'\n\n상점관리자에서 취소 여부를 먼저 확인해 주십시오. 확인하기 전에는 같은 금액을 다시 요청하지 마십시오.');
+                                }
                                 alert($pre_cancel_message.' 코드 : '.$pre_cancel_code);
                             }
                             if ($pre_cancel_is_part) {
