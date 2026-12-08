@@ -8,6 +8,11 @@ $count_chk_bo_table = (isset($_POST['chk_bo_table']) && is_array($_POST['chk_bo_
 if ($is_admin != 'board' && $is_admin != 'group' && $is_admin != 'super')
     alert_close('게시판 관리자 이상 접근이 가능합니다.');
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')
+    alert('올바른 방법으로 이용해 주십시오.');
+check_request_origin(G5_BBS_URL);
+check_token();
+
 if ($sw != 'move' && $sw != 'copy')
     alert('sw 값이 제대로 넘어오지 않았습니다.');
 

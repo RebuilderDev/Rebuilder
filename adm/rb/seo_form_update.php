@@ -6,11 +6,26 @@ check_demo();
 auth_check_menu($auth, $sub_menu, "w");
 
 check_admin_token();
-@mkdir(G5_DATA_PATH . "/seo", G5_DIR_PERMISSION);
-@chmod(G5_DATA_PATH . "/seo", G5_DIR_PERMISSION);
+rb_admin_check_upload_images(array('se_og_image'), '대표 이미지에는 이미지 파일(GIF, JPG, PNG, BMP, WEBP)만 등록할 수 있습니다.');
 
 $favimg = isset($_FILES['se_favicon']['tmp_name']) ? $_FILES['se_favicon']['tmp_name'] : null;
 $favimg_name = isset($_FILES['se_favicon']['name']) ? $_FILES['se_favicon']['name'] : null;
+if ($favimg_name) {
+    if (!is_string($favimg_name) || !preg_match('/\.ico$/i', $favimg_name)
+        || !is_string($favimg) || !is_uploaded_file($favimg)) {
+        alert('파비콘에는 ICO 파일만 등록할 수 있습니다.');
+    }
+
+    $ico_info = @getimagesize($favimg);
+    $ico_header = @file_get_contents($favimg, false, null, 0, 8192);
+    if (!is_array($ico_info) || $ico_info[2] !== IMAGETYPE_ICO
+        || !rb_admin_image_head_is_safe($ico_header) || strncmp($ico_header, "\x00\x00\x01\x00", 4) !== 0) {
+        alert('파비콘에는 ICO 파일만 등록할 수 있습니다.');
+    }
+}
+
+@mkdir(G5_DATA_PATH . "/seo", G5_DIR_PERMISSION);
+@chmod(G5_DATA_PATH . "/seo", G5_DIR_PERMISSION);
 
 $ogimg = isset($_FILES['se_og_image']['tmp_name']) ? $_FILES['se_og_image']['tmp_name'] : null;
 $ogimg_name = isset($_FILES['se_og_image']['name']) ? $_FILES['se_og_image']['name'] : null;
@@ -23,25 +38,6 @@ if ($se_favicon_del) {
 }
 if ($se_og_image_del) {
     @unlink(G5_DATA_PATH . "/seo/og_image");
-}
-
-// ico 파일인지 체크
-if ($favimg || $favimg_name) {
-    if (!preg_match('/\.(ico)$/i', $favimg_name)) {
-        alert("ico 파일만 업로드 할수 있습니다.");
-    }
-}
-
-// 파일이 이미지인지 체크
-if ($ogimg || $ogimg_name) {
-    if (!preg_match('/\.(gif|jpe?g|bmp|png)$/i', $ogimg_name)) {
-        alert("이미지 파일만 업로드 할수 있습니다.");
-    }
-
-    $oimg = @getimagesize($ogimg);
-    if ($oimg === false || $oimg[2] < 1 || $oimg[2] > 16) {
-        alert("이미지 파일만 업로드 할수 있습니다.");
-    }
 }
 
 // 컬럼이 있는지 검사한다.

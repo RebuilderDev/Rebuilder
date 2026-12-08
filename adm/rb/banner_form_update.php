@@ -12,6 +12,10 @@ else auth_check_menu($auth, $sub_menu, "w");
 
 check_admin_token();
 
+if ($w === '' || $w === 'u') {
+    rb_admin_check_upload_images(array('bn_bimg'), '배너에는 이미지 파일(GIF, JPG, PNG, BMP, WEBP)만 등록할 수 있습니다.');
+}
+
 $bn_theme=null;
 if(isset($_POST['bn_theme'])) {
     $bn_theme=is_string($_POST['bn_theme'])?$_POST['bn_theme']:'';
@@ -74,7 +78,6 @@ $bn_end_time   = isset($bn_end_time) ? $bn_end_time : (isset($_POST['bn_end_time
 $bn_order      = isset($bn_order) ? $bn_order : (isset($_POST['bn_order']) ? $_POST['bn_order'] : '0');
 
 // // 파일 핸들
-$bn_bimg_tmp  = isset($_FILES['bn_bimg']['tmp_name']) ? $_FILES['bn_bimg']['tmp_name'] : null;
 $bn_bimg_name = isset($_FILES['bn_bimg']['name']) ? $_FILES['bn_bimg']['name'] : null;
 
 $bn_type = ($existing_bn_type === 'design' && !$bn_bimg_name) ? 'design' : 'image';
@@ -85,17 +88,6 @@ if ($bn_bimg_del && $bn_id > 0) {
     @unlink($save_dir . "/{$bn_id}");
     @unlink($alt_dir . "/{$bn_id}");
 }
-
-// // 이미지 파일 검증(업로드된 경우에만)
-function rb_is_valid_image_upload($tmp, $name) {
-    if (!$tmp || !$name) return true;
-    if (!preg_match('/\.(gif|jpe?g|bmp|png)$/i', (string)$name)) return false;
-    $timg = @getimagesize($tmp);
-    if ($timg === false || !isset($timg[2]) || $timg[2] < 1 || $timg[2] > 16) return false;
-    return true;
-}
-
-if (!rb_is_valid_image_upload($bn_bimg_tmp, $bn_bimg_name)) alert("이미지 파일만 업로드 할 수 있습니다.");
 
 // 신규 등록은 이미지형만 지원
 if ($w == "") {

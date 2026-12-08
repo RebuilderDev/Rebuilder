@@ -77,6 +77,9 @@ add_stylesheet('<link rel="stylesheet" href="'.$new_skin_url.'/style.css?ver='.G
     <input type="hidden" name="bo_table" value="<?php echo $bo_table; ?>">
     <input type="hidden" name="page"     value="<?php echo $page; ?>">
     <input type="hidden" name="pressed"  value="">
+    <?php if ($is_admin) { ?>
+    <input type="hidden" name="token"    value="<?php echo get_token(); ?>">
+    <?php } ?>
 
     <div id="sch_result">
         <!--

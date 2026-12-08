@@ -8,6 +8,10 @@ auth_check_menu($auth, $sub_menu, "w");
 check_admin_token();
 
 if (isset($_POST['install']) && $_POST['install'] == 1) {
+    rb_admin_check_upload_images(
+        array('bu_logo_pc', 'bu_logo_pc_w', 'bu_logo_mo', 'bu_logo_mo_w'),
+        '로고에는 이미지 파일(GIF, JPG, PNG, BMP, WEBP)만 등록할 수 있습니다.'
+    );
 
     @mkdir(G5_DATA_PATH."/logos", G5_DIR_PERMISSION);
     @chmod(G5_DATA_PATH."/logos", G5_DIR_PERMISSION);
@@ -28,34 +32,6 @@ if (isset($_POST['install']) && $_POST['install'] == 1) {
     if (isset($bu_logo_pc_w_del) && $bu_logo_pc_w_del) @unlink(G5_DATA_PATH."/logos/pc_w");
     if (isset($bu_logo_mo_del) && $bu_logo_mo_del) @unlink(G5_DATA_PATH."/logos/mo");
     if (isset($bu_logo_mo_w_del) && $bu_logo_mo_w_del) @unlink(G5_DATA_PATH."/logos/mo_w");
-
-    //이미지인지 체크
-    if( $lpimg || $lpimg_name){
-        if( !preg_match('/\.(gif|jpe?g|bmp|png)$/i', $lpimg_name) ){
-            alert("이미지 파일만 업로드 할수 있습니다.");
-        }
-    }
-
-    //이미지인지 체크
-    if( $lpwimg || $lpwimg_name ){
-        if( !preg_match('/\.(gif|jpe?g|bmp|png)$/i', $lpwimg_name) ){
-            alert("이미지 파일만 업로드 할수 있습니다.");
-        }
-    }
-
-    //이미지인지 체크
-    if( $lmimg || $lmimg_name ){
-        if( !preg_match('/\.(gif|jpe?g|bmp|png)$/i', $lmimg_name) ){
-            alert("이미지 파일만 업로드 할수 있습니다.");
-        }
-    }
-
-    //이미지인지 체크
-    if( $lmwimg || $lmwimg_name ){
-        if( !preg_match('/\.(gif|jpe?g|bmp|png)$/i', $lmwimg_name) ){
-            alert("이미지 파일만 업로드 할수 있습니다.");
-        }
-    }
 
     //컬럼이 있는지 검사한다.
     $cnt = sql_fetch (" select COUNT(*) as cnt from rb_builder ");

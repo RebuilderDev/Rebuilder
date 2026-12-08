@@ -49,6 +49,80 @@ if (!function_exists('is_disallowed_active_filename')) {
     }
 }
 
+function rb_admin_image_head_is_safe($head)
+{
+    return is_string($head) && strlen($head) >= 12
+        && !preg_match('/<\?php|<\?=|<script|<html|<body|<svg|<iframe|<!doctype|<\?xml-stylesheet/i', $head);
+}
+
+if (!function_exists('get_admin_upload_image_ext')) {
+    function get_admin_upload_image_ext($tmp_file)
+    {
+        if (!is_string($tmp_file) || $tmp_file === '' || !@is_file($tmp_file) || @filesize($tmp_file) < 12) {
+            return '';
+        }
+
+        $size = @getimagesize($tmp_file);
+        if (!is_array($size) || empty($size[2])) {
+            return '';
+        }
+
+        // 기존 배너·쿠폰 이미지가 BMP를 받아 왔으므로 호환을 위해 BMP도 허용한다.
+        $allowed = array(IMAGETYPE_GIF => 'gif', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_BMP => 'bmp');
+        if (defined('IMAGETYPE_WEBP')) {
+            $allowed[IMAGETYPE_WEBP] = 'webp';
+        }
+        if (!isset($allowed[$size[2]])) {
+            return '';
+        }
+
+        $head = @file_get_contents($tmp_file, false, null, 0, 8192);
+        if (!is_string($head) || strlen($head) < 12) {
+            return '';
+        }
+
+        // getimagesize()와 별개로 파일 첫 바이트가 형식 서명과 일치해야 브라우저가 문서로 해석하지 않는다.
+        $signatures = array(
+            'gif' => '/^GIF8[79]a/',
+            'jpg' => '/^\xFF\xD8\xFF/',
+            'png' => '/^\x89PNG\r\n\x1A\n/',
+            'bmp' => '/^BM/',
+            'webp' => '/^RIFF.{4}WEBP/s',
+        );
+        $ext = $allowed[$size[2]];
+        if (!preg_match($signatures[$ext], $head)) {
+            return '';
+        }
+
+        // 이미지 헤더 안팎에 문서·스크립트 태그를 섞은 파일(폴리글랏)도 거부한다.
+        // 압축된 이미지 자료에서 우연히 나올 수 있는 두 글자 '<?'는 오탐이 잦아 검사하지 않는다.
+        if (!rb_admin_image_head_is_safe($head)) {
+            return '';
+        }
+
+        return $ext;
+    }
+}
+
+// 관리자 라이브러리는 extend 이후 로드될 수 있어 호출 시점에 확인합니다.
+function rb_admin_check_upload_images($fields, $message)
+{
+    if (function_exists('admin_check_upload_images')) {
+        admin_check_upload_images($fields, $message);
+        return;
+    }
+
+    foreach ($fields as $field) {
+        if (empty($_FILES[$field]['name'])) {
+            continue;
+        }
+        $tmp = isset($_FILES[$field]['tmp_name']) ? $_FILES[$field]['tmp_name'] : '';
+        if (!is_string($tmp) || !is_uploaded_file($tmp) || get_admin_upload_image_ext($tmp) === '') {
+            alert($message);
+        }
+    }
+}
+
 if (!function_exists('get_sql_affected_rows')) {
     function get_sql_affected_rows($link=null)
     {
