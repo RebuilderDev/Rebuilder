@@ -78,7 +78,16 @@ function rbcfg_aos_fields($shop = false) {
 }
 function rbcfg_values($fields, $stored) {
     $values = array();
-    foreach ($fields as $key=>$field) $values[$key] = isset($stored[$key]) ? (string)$stored[$key] : (string)$field['default'];
+    foreach ($fields as $key=>$field) {
+        if (isset($stored[$key])) {
+            $values[$key] = (string)$stored[$key];
+            continue;
+        }
+        $value = (string)$field['default'];
+        // 새 테마에서 기본 폰트나 레이아웃이 없으면 선택 목록의 기본값을 사용한다.
+        if ($field['type'] === 'select' && !array_key_exists($value, $field['options']) && array_key_exists('', $field['options'])) $value = '';
+        $values[$key] = $value;
+    }
     return $values;
 }
 function rbcfg_validate($fields, $posted, $stored) {
