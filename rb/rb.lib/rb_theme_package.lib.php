@@ -12,6 +12,12 @@ function rb_tp_tables()
         'rb_section'=>array('sec_theme','sec_id'), 'rb_section_shop'=>array('sec_theme','sec_id'),
         'rb_theme'=>array('theme_key',''), 'rb_theme_carousel'=>array('cf_theme','id'), 'rb_config'=>array('co_theme','co_id'));
 }
+function rb_tp_site_tables()
+{
+    $tables=rb_tp_tables();
+    if(!rb_tp_shop_enabled()) unset($tables['rb_module_shop'],$tables['rb_section_shop']);
+    return $tables;
+}
 function rb_tp_state($theme,$refresh=false)
 {
     static $cache=array();
@@ -27,7 +33,7 @@ function rb_tp_state($theme,$refresh=false)
 function rb_tp_theme_has_settings($theme)
 {
     if(!rb_tp_slug($theme)) throw new RuntimeException('테마 폴더명을 확인해 주세요.');
-    foreach(rb_tp_tables() as $table=>$def)
+    foreach(rb_tp_site_tables() as $table=>$def)
         if(rb_tp_rows("SELECT `{$def[0]}` FROM `$table` WHERE `{$def[0]}`=".rb_tp_q($theme).' LIMIT 1')) return true;
     return false;
 }
@@ -79,6 +85,7 @@ function rb_tp_save_known_theme($theme)
 function rb_tp_reinstall_restore($theme,$reset)
 {
     foreach(rb_tp_tables() as $table=>$def) {
+        if(!isset($reset['rows'][$table])) continue;
         rb_tp_query("DELETE FROM `$table` WHERE `{$def[0]}`=".rb_tp_q($theme));
         foreach($reset['rows'][$table] as $row) {
             $sets=array(); foreach($row as $key=>$value) {
@@ -98,7 +105,8 @@ function rb_tp_reinstall_begin($theme)
 {
     if(in_array(strtolower($theme),array('session','cache','file','editor','member','qa','rb.backup','rb.theme-publish','rb.theme-installed'),true))
         throw new RuntimeException('공용 data 폴더와 겹치는 테마명입니다. 테마 폴더명을 변경해 주세요.');
-    $rows=array(); foreach(rb_tp_tables() as $table=>$def)
+    $tables=rb_tp_site_tables();
+    $rows=array(); foreach($tables as $table=>$def)
         $rows[$table]=rb_tp_rows("SELECT * FROM `$table` WHERE `{$def[0]}`=".rb_tp_q($theme));
     $statePath=G5_PATH.'/theme/'.$theme.'/rb-package.json';
     if(is_link($statePath)) throw new RuntimeException('설치 기록에 링크가 있습니다.');
@@ -121,7 +129,7 @@ function rb_tp_reinstall_begin($theme)
             if(!rename($data,$backup.'/data')) throw new RuntimeException('기존 테마 자료를 백업하지 못했습니다.');
         }
         if(is_file($statePath) && !unlink($statePath)) throw new RuntimeException('기존 설치 기록을 정리하지 못했습니다.');
-        foreach(rb_tp_tables() as $table=>$def) rb_tp_query("DELETE FROM `$table` WHERE `{$def[0]}`=".rb_tp_q($theme));
+        foreach($tables as $table=>$def) rb_tp_query("DELETE FROM `$table` WHERE `{$def[0]}`=".rb_tp_q($theme));
     } catch(Throwable $e) { rb_tp_reinstall_restore($theme,$reset); throw $e; }
     return $reset;
 }
@@ -508,6 +516,99 @@ function rb_tp_install_version_message($version=null)
 function rb_tp_shop_enabled()
 {
     return defined('G5_USE_SHOP') && G5_USE_SHOP;
+}
+function rb_tp_general_install_manifest($manifest)
+{
+    $data=&$manifest['data'];
+    $omitted=array('rb_module_shop'=>array_fill_keys(array_column($data['rb_module_shop'],'md_id'),true),
+        'rb_section_shop'=>array_fill_keys(array_column($data['rb_section_shop'],'sec_id'),true),
+        'rb_module'=>array(),'rb_section'=>array());
+    $shopModules=$data['rb_module_shop'];
+    $data['rb_module_shop']=$data['rb_section_shop']=array();
+
+    // 일반 레이아웃에 상품 모듈이 있으면 그 모듈과 그 아래 배치도 제외한다.
+    $shopLayout=function($layout) {
+        return preg_match('/\A(?:rb_(?:ca|it|ev)_(?:top|btm)_|rb_(?:market_sidebar|sidemenu_shop)(?:_|-|\z))/', $layout);
+    };
+    $children=array(); $layouts=array();
+    foreach($data['rb_module'] as $row) {
+        $layout=(string)$row['md_layout'];
+        $children[$layout][]=$row;
+        if(in_array($row['md_type'],array('item','item_tab'),true) || $shopLayout($layout)) {
+            $omitted['rb_module'][$row['md_id']]=true;
+            $layouts[]=$layout.'-'.$row['md_id'];
+        }
+    }
+    $excludedLayouts=array();
+    for($i=0;$i<count($layouts);$i++) {
+        $layout=$layouts[$i];
+        if(isset($excludedLayouts[$layout])) continue;
+        $excludedLayouts[$layout]=true;
+        foreach(isset($children[$layout])?$children[$layout]:array() as $row) {
+            $omitted['rb_module'][$row['md_id']]=true;
+            $layouts[]=$layout.'-'.$row['md_id'];
+        }
+    }
+    foreach($data['rb_module'] as $index=>$row) if(isset($omitted['rb_module'][$row['md_id']])) {
+        $shopModules[]=$row;
+        unset($data['rb_module'][$index]);
+    }
+    foreach($data['rb_section'] as $index=>$row) {
+        $layout=(string)$row['sec_layout'];
+        if(!isset($excludedLayouts[$layout]) && !$shopLayout($layout)) continue;
+        $omitted['rb_section'][$row['sec_id']]=true;
+        unset($data['rb_section'][$index]);
+    }
+    foreach($manifest['css'] as $index=>$css) if(isset($omitted[$css['table']][$css['id']])) {
+        unset($manifest['files'][$css['entry']],$manifest['css'][$index]);
+    }
+
+    // 일반 모듈과 공유하는 배너는 유지한다.
+    $bannerRefs=array();
+    foreach(array('shop'=>$shopModules,'general'=>$data['rb_module']) as $area=>$modules) {
+        $bannerRefs[$area]=array('id'=>array(),'position'=>array());
+        foreach($modules as $row) {
+            if($row['md_type']!=='banner' || empty($row['md_banner'])) continue;
+            if($row['md_banner']==='개별출력') {
+                if(!empty($row['md_banner_id'])) $bannerRefs[$area]['id'][$row['md_banner_id']]=true;
+            } else $bannerRefs[$area]['position'][$row['md_banner']]=true;
+        }
+    }
+    $omittedBanners=array();
+    foreach($manifest['banners'] as $index=>$banner) {
+        if(!isset($banner['bn_id'],$banner['bn_position'])) continue;
+        $id=$banner['bn_id']; $position=$banner['bn_position'];
+        if((isset($bannerRefs['shop']['id'][$id]) || isset($bannerRefs['shop']['position'][$position]))
+            && !isset($bannerRefs['general']['id'][$id]) && !isset($bannerRefs['general']['position'][$position])) {
+            $omittedBanners[$id]=true;
+            unset($manifest['banners'][$index]);
+        }
+    }
+    foreach($manifest['files'] as $entry=>$info) if(strpos($entry,'banner/')===0) {
+        $parts=explode('/',$entry,3);
+        if(isset($omittedBanners[$parts[1]])) unset($manifest['files'][$entry]);
+    }
+
+    $omittedImages=array(); $generalImages=array();
+    foreach($data['rb_theme_carousel'] as $index=>$row) {
+        if(isset($row['carousel_type_mode']) && $row['carousel_type_mode']==='shop') {
+            if(!empty($row['image_path'])) $omittedImages[basename($row['image_path'])]=true;
+            unset($data['rb_theme_carousel'][$index]);
+        } elseif(!empty($row['image_path'])) $generalImages[basename($row['image_path'])]=true;
+    }
+    foreach(array_diff_key($omittedImages,$generalImages) as $image=>$unused) unset($manifest['files']['carousel/'.$image]);
+    foreach(isset($manifest['topvisual'])?$manifest['topvisual']:array() as $index=>$row) {
+        if(!isset($row['v_code']) || !preg_match('/\A(?:item-|event-|shop-list-)/',$row['v_code'])) continue;
+        $entry='topvisual/'.$row['v_code'];
+        unset($manifest['topvisual'][$index],$manifest['files'][$entry.'.jpg'],$manifest['files'][$entry.'.txt']);
+    }
+    foreach(array('rb_config','rb_theme') as $table) foreach($data[$table] as &$row) {
+        foreach(array_keys($row) as $field) if(preg_match('/(?:^|_)shop(?:_|$)/',$field)) unset($row[$field]);
+    }
+    unset($row);
+    $manifest['skins']['shop']=array();
+    if(isset($manifest['aos']['market'])) $manifest['aos']['market']=array();
+    return $manifest;
 }
 function rb_tp_board_categories()
 {
@@ -1068,8 +1169,6 @@ function rb_tp_open($file,$updating=false)
             }
         }
         if (count($m['data']['rb_config'])!==1 || count($m['data']['rb_theme'])!==1) throw new RuntimeException('테마 환경설정을 먼저 저장해 주세요.');
-        // 연결 대상은 배치에서 다시 계산한다. 게시판 스킨 설정과는 별개다.
-        $m['refs'] = rb_tp_refs($m['data']);
         if (!isset($m['name']) || !is_string($m['name']) || !is_string($m['source_url']) || !is_string($m['source_data_url'])
             || !filter_var($m['source_url'],FILTER_VALIDATE_URL) || !filter_var($m['source_data_url'],FILTER_VALIDATE_URL)) throw new RuntimeException('원본 사이트 주소/테마 이름 오류');
         foreach(array('config','shop','qa') as $kind) {
@@ -1089,6 +1188,9 @@ function rb_tp_open($file,$updating=false)
                 if(!is_string($skin) || strpos($skin,'theme/')!==0 || !rb_tp_path(substr($skin,6))) throw new RuntimeException('게시판 스킨 경로 오류');
             }
         }
+        // 미리보기와 새 설치에 같은 배치를 사용한다. 파일 업데이트에는 DB 배치를 가져오지 않는다.
+        if(!$updating && !rb_tp_shop_enabled()) $m=rb_tp_general_install_manifest($m);
+        $m['refs']=rb_tp_refs($m['data']);
         return array($zip,$m);
     } catch (Throwable $e) { $zip->close(); throw $e; }
 }
@@ -1278,7 +1380,7 @@ function rb_tp_install($zipfile, $requested, $input, $reinstall=false, $expected
         }
         $ids=array(); $sectionKeys=array(); $sectionUids=array();
         // 먼저 번호를 할당하고, 중첩 배치·섹션 참조를 새 번호로 연결한다.
-        foreach(rb_tp_tables() as $table=>$def) {
+        foreach(rb_tp_site_tables() as $table=>$def) {
             $ids[$table]=array();
             foreach($m['data'][$table] as $row) {
                 $old=$def[1]!=='' ? $row[$def[1]] : $source;
@@ -1423,7 +1525,7 @@ function rb_tp_check_theme_name($theme,$allowSelected=false)
     if(!rb_tp_slug($theme)) throw new RuntimeException('테마 폴더명을 확인해 주세요.');
     $exists=!$allowSelected && isset($config['cf_theme']) && $config['cf_theme']===$theme;
     if(is_dir(G5_DATA_PATH.'/'.$theme)) $exists=true;
-    foreach(rb_tp_tables() as $table=>$def)
+    foreach(rb_tp_site_tables() as $table=>$def)
         if(rb_tp_rows("SELECT `{$def[0]}` FROM `$table` WHERE `{$def[0]}`=".rb_tp_q($theme).' LIMIT 1')) $exists=true;
     if($exists) throw new RuntimeException('현재 폴더명('.$theme.')은 기존 테마에서 사용 중입니다. 업로드할 테마 폴더를 다른 이름으로 변경한 뒤 다시 선택해 주세요.');
 }
