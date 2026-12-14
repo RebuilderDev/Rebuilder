@@ -217,12 +217,9 @@ function rb_tp_release_material($m,$theme,$state)
         if(!preg_match('~^banner/([1-9][0-9]*)/(.+)$~',$entry,$banner) || !isset($state['banner_ids'][$banner[1]])) continue;
         $id=(string)$state['banner_ids'][$banner[1]];
         if(!ctype_digit($id) || (int)$id<1 || !isset($bannerOwners['owners'][$id]) || $bannerOwners['owners'][$id]!==$theme) continue;
-        $tail=$banner[2];
-        if(in_array($tail,array('rb_display.bin','banners.bin','design_image.bin'),true)) $tail=substr($tail,0,-4);
-        if($tail==='rb_display' || $tail==='banners') $targets[$entry]='data/'.$tail.'/'.$id;
-        elseif($tail==='design_image') $targets[$entry]='data/rb_display_design/'.$id;
-        elseif(strpos($tail,'design/')===0) $targets[$entry]='data/rb_display_design/'.$id.'/'.substr($tail,7);
-        else continue;
+        $path=rb_tp_banner_data_path($banner[2], $id);
+        if($path==='') continue;
+        $targets[$entry]='data/'.$path;
         $bannerIds[(int)$id]=true;
     }
     foreach($targets as $entry=>$dest) if(!rb_tp_original_file($m,$entry)) rb_tp_release_path($dest,$theme,$bannerIds);

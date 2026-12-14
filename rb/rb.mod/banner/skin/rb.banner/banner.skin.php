@@ -336,6 +336,7 @@ if (!_wrap) { /* noop */ }
 else if (!_wrap.querySelector('.swiper-slide')) { /* noop */ }
 else {
     var swiper = new Swiper('.swiper-container-slide_display_<?php echo $row_mod['md_id'] ?>', {
+        roundLengths: true,
         slidesPerView: <?php echo (!empty($rb_skin['md_col'])) ? (int)$rb_skin['md_col'] : 1; ?>,
         spaceBetween: <?php echo (!empty($rb_skin['md_gap'])) ? (int)$rb_skin['md_gap'] : 0; ?>,
         slidesPerColumnFill: 'row',

@@ -291,6 +291,21 @@ function rb_tp_text_file($path)
 {
     return preg_match('/\.(php|inc|css|js|mjs|json|webmanifest|html?|txt|svg|xml)$/i', $path);
 }
+function rb_tp_banner_image_extension($path)
+{
+    $image = @getimagesize($path);
+    $extensions = array('image/gif'=>'gif', 'image/jpeg'=>'jpg', 'image/png'=>'png',
+        'image/bmp'=>'bmp', 'image/webp'=>'webp', 'image/avif'=>'avif');
+    return $extensions[$image['mime'] ?? ''] ?? 'bin';
+}
+function rb_tp_banner_data_path($entry, $id)
+{
+    if (strpos($entry, 'design/') === 0) return 'rb_display_design/'.$id.'/'.substr($entry,7);
+    // 기존 ZIP의 확장자 없는 파일과 .bin 파일도 같은 배너 ID 경로로 설치한다.
+    if (!preg_match('/\A(rb_display|banners|design_image)(?:\.(?:bin|jpe?g|png|gif|bmp|webp|avif))?\z/', $entry, $match)) return '';
+    $folder = $match[1] === 'design_image' ? 'rb_display_design' : $match[1];
+    return $folder.'/'.$id;
+}
 function rb_tp_walk_values($value, $callback)
 {
     if (is_array($value)) {
@@ -967,11 +982,15 @@ function rb_tp_export_archive($theme, $name, $zipfile, $identity, $delivery)
         foreach ($bannerRows as $b) {
             $id = $b['bn_id']; $b['bn_hit'] = '0'; $banners[$id] = $b;
             foreach (array('rb_display','banners') as $folder) {
-                // 확장자 없는 이미지는 FTP 자동 모드에서 텍스트로 변환될 수 있다.
-                if (is_file(G5_DATA_PATH.'/'.$folder.'/'.$id)) $files['banner/'.$id.'/'.$folder.'.bin'] = G5_DATA_PATH.'/'.$folder.'/'.$id;
+                $image = G5_DATA_PATH.'/'.$folder.'/'.$id;
+                if (is_file($image)) $files['banner/'.$id.'/'.$folder.'.'.rb_tp_banner_image_extension($image)] = $image;
             }
-            if (is_file(G5_DATA_PATH.'/rb_display_design/'.$id)) $files['banner/'.$id.'/design_image.bin']=G5_DATA_PATH.'/rb_display_design/'.$id;
-            elseif (is_dir(G5_DATA_PATH.'/rb_display_design/'.$id)) rb_tp_tree($files,G5_DATA_PATH.'/rb_display_design/'.$id,'banner/'.$id.'/design');
+            $design = G5_DATA_PATH.'/rb_display_design/'.$id;
+            if (is_file($design)) {
+                $files['banner/'.$id.'/design_image.'.rb_tp_banner_image_extension($design)] = $design;
+            } elseif (is_dir($design)) {
+                rb_tp_tree($files,$design,'banner/'.$id.'/design');
+            }
         }
     }
     foreach ($data['rb_theme_carousel'] as $r) {
@@ -1371,11 +1390,8 @@ function rb_tp_install($zipfile, $requested, $input, $reinstall=false, $expected
             $new=rb_tp_insert('rb_banner',$row,'bn_id',$journal); $bannerIds[$old]=$new;
             foreach($m['files'] as $entry=>$info) {
                 $prefix='banner/'.$old.'/'; if(strpos($entry,$prefix)!==0) continue;
-                $tail=substr($entry,strlen($prefix));
-                if(in_array($tail,array('rb_display.bin','banners.bin','design_image.bin'),true)) $tail=substr($tail,0,-4);
-                if($tail==='rb_display' || $tail==='banners') $targets[$entry]=G5_DATA_PATH.'/'.$tail.'/'.$new;
-                elseif($tail==='design_image') $targets[$entry]=G5_DATA_PATH.'/rb_display_design/'.$new;
-                elseif(strpos($tail,'design/')===0) $targets[$entry]=G5_DATA_PATH.'/rb_display_design/'.$new.'/'.substr($tail,7);
+                $path=rb_tp_banner_data_path(substr($entry,strlen($prefix)), $new);
+                if($path!=='') $targets[$entry]=G5_DATA_PATH.'/'.$path;
             }
         }
         $ids=array(); $sectionKeys=array(); $sectionUids=array();
