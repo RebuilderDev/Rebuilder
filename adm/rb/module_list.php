@@ -38,8 +38,6 @@ if ($stx != "") {
         $sql_search .= " $where $sfl like '%$stx%' ";
         $where = " and ";
     }
-    if (isset($save_stx) && $save_stx && ($save_stx != $stx))
-        $page = 1;
 }
 
 $sql_common = " from {$table_name} ";
@@ -53,7 +51,7 @@ $total_count = isset($row['cnt']) ? (int) $row['cnt'] : 0;
 
 $rows = $config['cf_page_rows'];
 $total_page  = ceil($total_count / $rows);  // 전체 페이지 계산
-if ($page < 1) { $page = 1; } // 페이지가 없으면 첫 페이지 (1 페이지)
+if ($page < 1 || $page > $total_page) { $page = 1; }
 $from_record = ($page - 1) * $rows; // 시작 열을 구함
 
 if (!$sst)
@@ -78,8 +76,7 @@ $result = sql_query($sql);
 </div>
 
 <form name="flist" class="local_sch01 local_sch">
-<input type="hidden" name="page" value="<?php echo $page; ?>">
-<input type="hidden" name="save_stx" value="<?php echo $stx; ?>">
+<input type="hidden" name="page" value="1">
 <input type="hidden" name="tables" value="<?php echo $table_name; ?>">
 
 <label for="sfl" class="sound_only">검색대상</label>
