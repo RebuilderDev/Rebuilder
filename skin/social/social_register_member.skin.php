@@ -20,6 +20,10 @@ $rb_cert_ipin = $rb_legacy_kcb && !empty($config['cf_cert_ipin']);
 $rb_cert_hp = isset($config['cf_cert_hp']) ? $config['cf_cert_hp'] : '';
 if (!$rb_legacy_kcb && $rb_cert_hp === 'kcb') $rb_cert_hp = '';
 
+$rb_social_sms = function_exists('rb_sms_cert_social_config') ? rb_sms_cert_social_config() : array();
+$rb_social_hp_required = !empty($config['cf_req_hp']) || !empty($rb_social_sms['sms_cert_required']);
+$rb_social_native_cert = $config['cf_cert_use'] && (!$rb_social_sms || $config['cf_cert_simple'] || $rb_cert_ipin || $rb_cert_hp);
+
 if ($config['cf_cert_use'] && ($config['cf_cert_simple'] || $rb_cert_ipin || $rb_cert_hp))
     add_javascript('<script src="'.G5_JS_URL.'/certify.js"></script>', 15);
 
@@ -262,7 +266,7 @@ add_stylesheet('<link rel="stylesheet" href="'.$member_skin_url.'/style.css">', 
 
 
 
-            <?php if ($config['cf_cert_use']) { ?>
+            <?php if ($rb_social_native_cert) { ?>
             <li>
                    <span>본인확인</span>
                     <?php
@@ -299,13 +303,14 @@ add_stylesheet('<link rel="stylesheet" href="'.$member_skin_url.'/style.css">', 
 
 
 
-            <?php if ($config['cf_use_hp'] || $config['cf_req_hp'] || ($config['cf_cert_use'] && ($rb_cert_hp || $config['cf_cert_simple']))) { ?>
+            <?php if ($config['cf_use_hp'] || $rb_social_hp_required || $rb_social_sms || ($config['cf_cert_use'] && ($rb_cert_hp || $config['cf_cert_simple']))) { ?>
             <li>
-                <label for="reg_mb_hp"><span>휴대폰번호<?php echo $config['cf_req_hp'] ? ' (필수)' : ''; ?></span></label>
-                <input type="tel" name="mb_hp" value="<?php echo get_text($user_phone); ?>" id="reg_mb_hp" <?php echo $config['cf_req_hp'] ? 'required' : ''; ?> class="input full_input <?php echo $config['cf_req_hp'] ? 'required' : ''; ?>" maxlength="20" placeholder="휴대폰번호">
+                <label for="reg_mb_hp"><span>휴대폰번호<?php echo $rb_social_hp_required ? ' (필수)' : ''; ?></span></label>
+                <input type="tel" name="mb_hp" value="<?php echo get_text($user_phone); ?>" id="reg_mb_hp" <?php echo $rb_social_hp_required ? 'required' : ''; ?> class="input full_input <?php echo $rb_social_hp_required ? 'required' : ''; ?>" maxlength="20" placeholder="휴대폰번호">
                 <?php if ($config['cf_cert_use'] && ($rb_cert_hp || $config['cf_cert_simple'])) { ?>
                     <input type="hidden" name="old_mb_hp" value="<?php echo get_text($user_phone); ?>">
                 <?php } ?>
+                <?php if ($rb_social_sms) include __DIR__ . '/rb_sms_cert.inc.php'; ?>
             </li>
             <?php } ?>
 
@@ -485,12 +490,16 @@ add_stylesheet('<link rel="stylesheet" href="'.$member_skin_url.'/style.css">', 
             return false;
         }
 
-        <?php if ($w == '' && $config['cf_cert_use'] && $config['cf_cert_req']) { ?>
+        <?php if ($w == '' && $rb_social_native_cert && $config['cf_cert_req']) { ?>
             // 본인확인 체크
             if (f.cert_no.value == "") {
                 alert("회원가입을 위해서는 본인확인을 해주셔야 합니다.");
                 return false;
             }
+        <?php } ?>
+
+        <?php if ($rb_social_sms) { ?>
+        if (!rbSocialSmsReady()) return false;
         <?php } ?>
 
         // 닉네임 검사
