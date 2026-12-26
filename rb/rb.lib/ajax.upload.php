@@ -1,6 +1,5 @@
 <?php
 include_once('../../common.php');
-include_once(G5_LIB_PATH.'/naver_syndi.lib.php');
 include_once(G5_CAPTCHA_PATH.'/captcha.lib.php');
 
 $return = ['res' => 'false', 'msg' => '오류', 'list' => []];

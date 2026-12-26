@@ -1,5 +1,13 @@
 <?php
+// 공통 초기화에서 나온 출력이 이미지 데이터 앞에 붙지 않도록 버린다.
+$initial_buffer_level = ob_get_level();
+ob_start();
 include_once("../_common.php");
+while (ob_get_level() > $initial_buffer_level) {
+    if (!@ob_end_clean()) {
+        break;
+    }
+}
 
 $did = isset($_GET['did']) ? preg_replace('/[^0-9]/', '', (string)$_GET['did']) : '';
 if ($did === '') {

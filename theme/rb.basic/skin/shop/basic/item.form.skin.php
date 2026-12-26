@@ -371,7 +371,8 @@ if ($rb_is_media_item && function_exists('rb_media_get_items')) {
 	            <?php if(!$is_orderable && $it['it_soldout'] && $it['it_stock_sms']) { ?>
 	            <a href="javascript:popup_stocksms('<?php echo $it['it_id']; ?>');" id="sit_btn_alm">재입고알림</a>
 	            <?php } ?>
-	            <?php if ($naverpay_button_js) { ?>
+	            <?php if (!empty($naverpay_button_js) && defined('G5_SHOP_DIRECT_NAVERPAY') && G5_SHOP_DIRECT_NAVERPAY
+                && (!defined('G5_GNUBOARD_VER') || version_compare(G5_GNUBOARD_VER, '5.6.67', '<'))) { ?>
 	            <div class="itemform-naverpay"><?php echo $naverpay_request_js.$naverpay_button_js; ?></div>
 	            <?php } ?>
 	        </div>

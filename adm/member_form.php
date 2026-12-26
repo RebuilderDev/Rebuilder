@@ -564,7 +564,8 @@ add_javascript(G5_POSTCODE_JS, 0);    //다음 주소 js
                                                 type: 'POST',
                                                 data: {
                                                     'mp_no': mp_no,
-                                                    'mb_id': mb_id
+                                                    'mb_id': mb_id,
+                                                    'nonce': <?php echo json_encode(function_exists('social_nonce_create') ? social_nonce_create('admin_unlink', session_id()) : '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>
                                                 },
                                                 dataType: 'json',
                                                 async: false,

@@ -5,7 +5,15 @@ if (!defined('_GNUBOARD_')) exit; // 개별 페이지 접근 불가
 add_stylesheet('<link rel="stylesheet" href="'.$member_skin_url.'/style.css">', 0);
 add_javascript('<script src="'.G5_JS_URL.'/jquery.register_form.js"></script>', 0);
 add_javascript('<script src="'.G5_THEME_URL.'/rb.js/rb.member-consent-state.js"></script>', 0);
-if ($config['cf_cert_use'] && ($config['cf_cert_simple'] || $config['cf_cert_ipin'] || $config['cf_cert_hp']))
+
+// 5.6.67부터 종료된 KCB/아이핀은 설정값이 남아 있어도 노출하지 않는다.
+$rb_legacy_kcb = !function_exists('g5_remove_unsupported_cert_config')
+    && (!defined('G5_GNUBOARD_VER') || version_compare(G5_GNUBOARD_VER, '5.6.67', '<'));
+$rb_cert_ipin = $rb_legacy_kcb && !empty($config['cf_cert_ipin']);
+$rb_cert_hp = isset($config['cf_cert_hp']) ? $config['cf_cert_hp'] : '';
+if (!$rb_legacy_kcb && $rb_cert_hp === 'kcb') $rb_cert_hp = '';
+
+if ($config['cf_cert_use'] && ($config['cf_cert_simple'] || $rb_cert_ipin || $rb_cert_hp))
     add_javascript('<script src="'.G5_JS_URL.'/certify.js"></script>', 0);
 
 $rb_consent_dialogs = array();
@@ -160,16 +168,16 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
                         $desc_name = '<span class="cert_desc"> 본인확인 시 자동입력</span>';
                         $desc_phone = '<span class="cert_desc"> 본인확인 시 자동입력</span>';
 
-                        if (!$config['cf_cert_simple'] && !$config['cf_cert_hp'] && $config['cf_cert_ipin']) {
+                        if (!$config['cf_cert_simple'] && !$rb_cert_hp && $rb_cert_ipin) {
                             $desc_phone = '';
                         }
 
 	                    if ($config['cf_cert_simple']) {
                             echo '<button type="button" id="win_sa_kakao_cert" class="btn_frmline win_sa_cert" data-type="">간편인증</button>'.PHP_EOL;
 						}
-						if ($config['cf_cert_hp'])
+						if ($rb_cert_hp)
 							echo '<button type="button" id="win_hp_cert" class="btn_frmline">휴대폰 본인확인</button>'.PHP_EOL;
-						if ($config['cf_cert_ipin'])
+						if ($rb_cert_ipin)
 							echo '<button type="button" id="win_ipin_cert" class="btn_frmline">아이핀 본인확인</button>'.PHP_EOL;
 
 	                    //echo '<noscript>본인확인을 위해서는 자바스크립트 사용이 가능해야합니다.</noscript>'.PHP_EOL;
@@ -277,11 +285,11 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
                 </li>
                 <?php }  ?>
 
-                <?php if ($config['cf_use_hp'] || $rb_sms_cert_use || ($config["cf_cert_use"] && ($config['cf_cert_hp'] || $config['cf_cert_simple']))) {  ?>
+                <?php if ($config['cf_use_hp'] || $rb_sms_cert_use || ($config["cf_cert_use"] && ($rb_cert_hp || $config['cf_cert_simple']))) {  ?>
                 <li>
                     <span>휴대전화</span>
                     <input type="text" name="mb_hp" value="<?php echo get_text($member['mb_hp']) ?>" id="reg_mb_hp" <?php echo $hp_required; ?> <?php echo $hp_readonly; ?> <?php echo $rb_sms_cert_required ? 'required' : ''; ?> class="input full_input <?php echo $hp_required; ?> <?php echo $hp_readonly; ?> <?php echo $rb_sms_cert_required ? 'required' : ''; ?>" maxlength="20" placeholder="휴대전화번호">
-                    <?php if ($config['cf_cert_use'] && ($config['cf_cert_hp'] || $config['cf_cert_simple'])) { ?>
+                    <?php if ($config['cf_cert_use'] && ($rb_cert_hp || $config['cf_cert_simple'])) { ?>
                     <input type="hidden" name="old_mb_hp" value="<?php echo get_text($member['mb_hp']) ?>">
                     <?php } ?>
                     <?php if ($w == 'u' && $rb_sms_cert_use) { ?>
@@ -603,7 +611,7 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
                                     ?>
                                 <?php ob_start(); ?>
                                     * 목적: 서비스 마케팅 및 프로모션<br>
-                                    * 항목: 이름, 이메일<?php echo (!empty($config['cf_use_hp']) || (!empty($config["cf_cert_use"]) && (!empty($config['cf_cert_hp']) || !empty($config['cf_cert_simple'])))) ? ", 휴대폰 번호" : ""; ?><br>
+                                    * 항목: 이름, 이메일<?php echo (!empty($config['cf_use_hp']) || (!empty($config["cf_cert_use"]) && (!empty($rb_cert_hp) || !empty($config['cf_cert_simple'])))) ? ", 휴대폰 번호" : ""; ?><br>
                                     * 보유기간: 회원 탈퇴 시까지<br>
                                     동의를 거부하셔도 서비스 기본 이용은 가능하나, 맞춤형 혜택 제공은 제한될 수 있습니다.
                                 <?php $rb_consent_dialogs['marketing'] = array(
@@ -779,7 +787,7 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
             call_sa(request_url);
         });
         <?php } ?>
-        <?php if($config['cf_cert_use'] && $config['cf_cert_ipin']) { ?>
+        <?php if($config['cf_cert_use'] && $rb_cert_ipin) { ?>
         // 아이핀인증
         var params = "";
         $("#win_ipin_cert").click(function() {
@@ -791,14 +799,14 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
         });
 
         <?php } ?>
-        <?php if($config['cf_cert_use'] && $config['cf_cert_hp']) { ?>
+        <?php if($config['cf_cert_use'] && $rb_cert_hp) { ?>
         // 휴대폰인증
         var params = "";
         $("#win_hp_cert").click(function() {
             if (!cert_confirm()) return false;
             params = "?" + pageTypeParam;
             <?php
-        switch($config['cf_cert_hp']) {
+        switch($rb_cert_hp) {
             case 'kcb':
                 $cert_url = G5_OKNAME_URL.'/hpcert1.php';
                 $cert_type = 'kcb-hp';
@@ -1086,7 +1094,7 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
             }
         }
 
-        <?php if (($config['cf_use_hp'] || $config['cf_cert_hp']) && $config['cf_req_hp']) {  ?>
+        <?php if (($config['cf_use_hp'] || $rb_cert_hp) && $config['cf_req_hp']) {  ?>
         // 휴대폰번호 체크
         var msg = reg_mb_hp_check();
         if (msg) {

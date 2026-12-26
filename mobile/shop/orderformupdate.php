@@ -111,6 +111,14 @@ $cart_validation_error = get_cart_count($tmp_cart_id) == 0
     ? '장바구니가 비어 있습니다.'
     : rb_shop_validate_order_cart($tmp_cart_id);
 if ($cart_validation_error !== '') {
+    // 이미 주문에 연결된 거래라면 재시도로 기존 결제를 취소하지 않는다.
+    if ($default['de_pg_service'] === 'inicis' && function_exists('inicis_tno_is_used')
+        && get_session('P_TID') && inicis_tno_is_used(get_session('P_TID'))) {
+        set_session('P_TID', '');
+        set_session('P_AMT', '');
+        set_session('P_HASH', '');
+        alert('이미 처리된 결제 정보입니다. 주문내역을 확인해 주세요.', G5_SHOP_URL);
+    }
     if ($default['de_pg_service'] === 'inicis')
         include (is_file(G5_MSHOP_PATH.'/inicis/cart_validation_cancel.php')
             ? G5_MSHOP_PATH.'/inicis/cart_validation_cancel.php' : G5_PATH.'/rb/rb.lib/rb_inicis_cart_cancel.php');
@@ -241,6 +249,8 @@ if($is_member) {
     // 상품쿠폰
     $it_cp_cnt = (isset($_POST['cp_id']) && is_array($_POST['cp_id'])) ? count($_POST['cp_id']) : 0;
     $arr_it_cp_prc = array();
+    // 검증된 할인 내역만 상품별로 기록하고 같은 쿠폰은 한 번만 쓴다.
+    $arr_it_cp_id = $arr_it_cp_used = array();
     for($i=0; $i<$it_cp_cnt; $i++) {
         $cid = isset($_POST['cp_id'][$i]) ? safe_replace_regex($_POST['cp_id'][$i], 'cp_id') : '';
         $it_id = isset($rb_order_post_it_ids[$i]) ? safe_replace_regex($rb_order_post_it_ids[$i], 'it_id') : '';
@@ -257,7 +267,7 @@ if($is_member) {
                       and cp_end >= '".G5_TIME_YMD."'
                       and cp_method IN ( 0, 1 ) ";
         $cp = sql_fetch($sql);
-        if(! (isset($cp['cp_id']) && $cp['cp_id']))
+        if (empty($cp['cp_id']) || isset($arr_it_cp_used[$cp['cp_id']]))
             continue;
 
         // 사용한 쿠폰인지
@@ -308,11 +318,14 @@ $sql = " select SUM( IF(io_type = '1', io_price * ct_qty, (" . $rb_file_price_ex
 
         $tot_it_cp_price += $dc;
         $arr_it_cp_prc[$it_id] = $dc;
+        $arr_it_cp_id[$it_id] = $cp['cp_id'];
+        $arr_it_cp_used[$cp['cp_id']] = true;
     }
 
     $tot_od_price -= $tot_it_cp_price;
 
     // 주문쿠폰
+    $od_cp_used_id = '';
     if($post_od_cp_id) {
         $sql = " select cp_id, cp_type, cp_price, cp_trunc, cp_minimum, cp_maximum
                     from {$g5['g5_shop_coupon_table']}
@@ -324,7 +337,7 @@ $sql = " select SUM( IF(io_type = '1', io_price * ct_qty, (" . $rb_file_price_ex
         $cp = sql_fetch($sql);
 
         // 사용한 쿠폰인지
-        $cp_used = is_used_coupon($member['mb_id'], $cp['cp_id']);
+        $cp_used = empty($cp['cp_id']) || is_used_coupon($member['mb_id'], $cp['cp_id']);
 
         $dc = 0;
         if(!$cp_used && $cp['cp_id'] && ($cp['cp_minimum'] <= $tot_od_price)) {
@@ -337,11 +350,14 @@ $sql = " select SUM( IF(io_type = '1', io_price * ct_qty, (" . $rb_file_price_ex
             if($cp['cp_maximum'] && $dc > $cp['cp_maximum'])
                 $dc = $cp['cp_maximum'];
 
-            if($tot_od_price < $dc)
-                die('Order coupon error.');
+            if($tot_od_price < $dc) {
+                if(function_exists('add_order_post_log')) add_order_post_log('Order coupon error.');
+                alert('주문 쿠폰 할인 금액이 주문 금액보다 커서 주문이 접수되지 않았습니다.\n쿠폰을 취소하고 다시 선택한 뒤 주문해 주세요.', $page_return_url);
+            }
 
             $tot_od_cp_price = $dc;
             $tot_od_price -= $tot_od_cp_price;
+            $od_cp_used_id = $cp['cp_id'];
         }
     }
 
@@ -353,7 +369,7 @@ if(isset($rb_item_res['res_is']) && $rb_item_res['res_is'] == 1) { //예약이�
 } else {
     if ((int)($row['od_price'] - $tot_cp_price) !== $i_price) {
         if(function_exists('add_order_post_log')) add_order_post_log('쿠폰금액 최종 계산 Error.');
-        die("Error.");
+        alert('쿠폰 적용 금액이 맞지 않아 주문이 접수되지 않았습니다.\n쿠폰을 취소하고 다시 선택한 뒤 주문해 주세요.', $page_return_url);
     }
 }
 
@@ -363,6 +379,7 @@ if(isset($rb_item_res['res_is']) && $rb_item_res['res_is'] == 1) { //예약이�
 $send_cost = $rb_deliveryless_order_only ? 0 : get_sendcost($tmp_cart_id);
 
 $tot_sc_cp_price = 0;
+$sc_cp_used_id = '';
 if($is_member && $send_cost > 0) {
     // 배송쿠폰
     if($post_sc_cp_id) {
@@ -376,7 +393,7 @@ if($is_member && $send_cost > 0) {
         $cp = sql_fetch($sql);
 
         // 사용한 쿠폰인지
-        $cp_used = is_used_coupon($member['mb_id'], $cp['cp_id']);
+        $cp_used = empty($cp['cp_id']) || is_used_coupon($member['mb_id'], $cp['cp_id']);
 
         $dc = 0;
         if(!$cp_used && $cp['cp_id'] && ($cp['cp_minimum'] <= $tot_od_price)) {
@@ -393,13 +410,14 @@ if($is_member && $send_cost > 0) {
                 $dc = $send_cost;
 
             $tot_sc_cp_price = $dc;
+            $sc_cp_used_id = $cp['cp_id'];
         }
     }
 }
 
 if ((int)($send_cost - $tot_sc_cp_price) !== (int)($i_send_cost - $i_send_coupon)) {
     if(function_exists('add_order_post_log')) add_order_post_log('배송비 최종 계산 Error..');
-    die("Error..");
+    alert('배송비 쿠폰 적용 금액이 맞지 않아 주문이 접수되지 않았습니다.\n배송비 쿠폰을 취소하고 다시 선택한 뒤 주문해 주세요.', $page_return_url);
 }
 
 // 추가배송비가 상이함
@@ -431,7 +449,7 @@ if ($rb_deliveryless_order_only) {
 
 if(!$rb_deliveryless_order_only && $send_cost2 !== $i_send_cost2) {
     if(function_exists('add_order_post_log')) add_order_post_log('추가배송비 최종 계산 Error...');
-    die("Error...");
+    alert('추가 배송비가 맞지 않아 주문이 접수되지 않았습니다.\n배송지 주소를 다시 확인한 뒤 주문해 주세요.', $page_return_url);
 }
 
 // 결제포인트가 상이함
@@ -461,7 +479,7 @@ if ($is_member && $config['cf_use_point'])
 
 if (($i_temp_point > (int)$temp_point || $i_temp_point < 0) && $config['cf_use_point']) {
     if(function_exists('add_order_post_log')) add_order_post_log('포인트 최종 계산 Error....');
-    die("Error....");
+    alert('사용 포인트가 맞지 않아 주문이 접수되지 않았습니다.\n사용 포인트를 다시 입력한 뒤 주문해 주세요.', $page_return_url);
 }
 
 if ($od_temp_point)
@@ -477,6 +495,10 @@ $order_price = $tot_od_price + $send_cost + $send_cost2 - $tot_sc_cp_price - $od
 
 $od_status = '주문';
 $od_tno    = '';
+// PG 승인 결과 변수는 요청값(common.php의 extract)을 쓰지 않고 각 결제 분기의 PG 응답으로만 채운다.
+// 무통장 요청에 넣은 tno·pg_price·od[od_id]로 자동취소가 실행되지 않게 한다. (KVE-2026-3784)
+$tno = $pg_price = $app_no = $od_app_no = $od_receipt_time = '';
+$od = $pp = array();
 
 // PG사의 가상계좌 또는 계좌이체의 자동 현금영수증 초기배열값
 $pg_receipt_infos = array(
@@ -905,14 +927,46 @@ if ($cart_status === "입금") {
 }
 /* } */
 
-$sql = "update {$g5['g5_shop_cart_table']}
-           set od_id = '$od_id',
-               ct_status = '$cart_status'
-               $sql_card_point
-               $sql_mb_id
-         where od_id = '$tmp_cart_id'
-           and ct_select = '1' ";
-$result = sql_query($sql, false);
+// 5.6.67부터 일반 상품은 장바구니를 주문으로 바꾸기 직전에 재고를 다시 확인한다.
+$stock_error = '';
+$stock_locked = false;
+if (!$rb_pending_special_order && function_exists('shop_cart_stock_shortage') && function_exists('shop_stock_lock_name')
+    && function_exists('g5_get_named_lock') && function_exists('g5_release_named_lock')) {
+    $stock_lock_name = shop_stock_lock_name();
+    $stock_locked = g5_get_named_lock($stock_lock_name, 10);
+    if (!$stock_locked) {
+        $stock_error = '주문이 몰려 재고를 확인하지 못했습니다. 잠시 후 다시 주문해 주세요.';
+    }
+}
+
+$result = false;
+try {
+    if ($stock_locked) {
+        $stock_error = shop_cart_stock_shortage($tmp_cart_id);
+    }
+    if ($stock_error === '') {
+        $sql = "update {$g5['g5_shop_cart_table']}
+                   set od_id = '$od_id',
+                       ct_status = '$cart_status'
+                       $sql_card_point
+                       $sql_mb_id
+                 where od_id = '$tmp_cart_id'
+                   and ct_select = '1' ";
+        $result = sql_query($sql, false);
+    }
+} finally {
+    if ($stock_locked) g5_release_named_lock($stock_lock_name);
+}
+
+if ($stock_error !== '') {
+    $cancel_msg = '재고 부족으로 주문 취소';
+    if ((string)$tno !== '') {
+        include G5_SHOP_PATH.'/cancel_pg.inc.php';
+    }
+    sql_query(" delete from {$g5['g5_shop_order_table']} where od_id = '$od_id' ");
+    if (function_exists('add_order_post_log')) add_order_post_log($cancel_msg.': '.$stock_error);
+    alert($stock_error, G5_SHOP_URL.'/cart.php');
+}
 
 /* 리빌더 { */
 $can_memo = function_exists('memo_auto_send');
@@ -973,12 +1027,11 @@ if ($is_member && $od_receipt_point) {
 
 
     if ($lock_acquired) {
-        $current_point = (int) get_point_sum($member['mb_id']);
-
-        if ($current_point >= $od_receipt_point) {
-            insert_point($member['mb_id'], (-1) * $od_receipt_point, "주문번호 $od_id 결제");
+        if (function_exists('insert_point_if_enough')) {
+            $point_shortage = insert_point_if_enough($member['mb_id'], -$od_receipt_point, "주문번호 $od_id 결제") !== 1;
         } else {
-            $point_shortage = true;
+            $point_shortage = (int)get_point_sum($member['mb_id']) < $od_receipt_point
+                || insert_point($member['mb_id'], -$od_receipt_point, "주문번호 $od_id 결제") !== 1;
         }
 
         sql_query(" do release_lock('$point_lock_key') ");
@@ -1015,16 +1068,9 @@ $od_memo = nl2br(htmlspecialchars2(stripslashes($od_memo))) . "&nbsp;";
 // 쿠폰사용내역기록
 $coupon_duplicate = false;
 if($is_member) {
-    $it_cp_cnt = (isset($_POST['cp_id']) && is_array($_POST['cp_id'])) ? count($_POST['cp_id']) : 0;
-    $arr_it_cp_logged = array();
-    for($i=0; $i<$it_cp_cnt; $i++) {
-        $cid = isset($_POST['cp_id'][$i]) ? safe_replace_regex($_POST['cp_id'][$i], 'cp_id') : '';
-        $cp_it_id = isset($rb_order_post_it_ids[$i]) ? safe_replace_regex($rb_order_post_it_ids[$i], 'it_id') : '';
+    // 할인 계산에서 실제로 적용한 상품쿠폰만 기록한다(요청한 쿠폰번호 순서와 무관).
+    foreach($arr_it_cp_id as $cp_it_id => $cid) {
         $cp_prc = isset($arr_it_cp_prc[$cp_it_id]) ? (int) $arr_it_cp_prc[$cp_it_id] : 0;
-
-        // 한 상품에는 상품쿠폰 하나만 기록 (동일 상품 반복 전송 무시)
-        if(isset($arr_it_cp_logged[$cp_it_id]))
-            continue;
 
         if(trim($cid)) {
 
@@ -1040,16 +1086,14 @@ if($is_member) {
                             od_id       = '$od_id',
                             cp_price    = '$cp_prc',
                             cl_datetime = '".G5_TIME_YMDHIS."' ";
-            sql_query($sql, false);
+            $coupon_inserted = sql_query($sql, false);
 
             // affected_rows 체크: 0이면 UNIQUE 제약 등으로 INSERT 실패
             $cp_affected = function_exists('get_sql_affected_rows') ? get_sql_affected_rows() : 0;
-            if ($cp_affected == 0) {
+            if (!$coupon_inserted || $cp_affected <= 0) {
                 $coupon_duplicate = true;
                 break;
             }
-
-            $arr_it_cp_logged[$cp_it_id] = true;
         }
 
         // 쿠폰사용금액 cart에 기록
@@ -1063,6 +1107,9 @@ if($is_member) {
         sql_query($sql);
     }
 
+    $post_od_cp_id = $od_cp_used_id;
+    $post_sc_cp_id = $sc_cp_used_id;
+
     if(!$coupon_duplicate && $post_od_cp_id) {
         // 쿠폰 이중사용 방지: INSERT 직전 재확인
         if(is_used_coupon($member['mb_id'], $post_od_cp_id)) {
@@ -1074,10 +1121,10 @@ if($is_member) {
                             od_id       = '$od_id',
                             cp_price    = '$tot_od_cp_price',
                             cl_datetime = '".G5_TIME_YMDHIS."' ";
-            sql_query($sql, false);
+            $coupon_inserted = sql_query($sql, false);
 
             $cp_affected = function_exists('get_sql_affected_rows') ? get_sql_affected_rows() : 0;
-            if ($cp_affected == 0)
+            if (!$coupon_inserted || $cp_affected <= 0)
                 $coupon_duplicate = true;
         }
     }
@@ -1093,10 +1140,10 @@ if($is_member) {
                             od_id       = '$od_id',
                             cp_price    = '$tot_sc_cp_price',
                             cl_datetime = '".G5_TIME_YMDHIS."' ";
-            sql_query($sql, false);
+            $coupon_inserted = sql_query($sql, false);
 
             $cp_affected = function_exists('get_sql_affected_rows') ? get_sql_affected_rows() : 0;
-            if ($cp_affected == 0)
+            if (!$coupon_inserted || $cp_affected <= 0)
                 $coupon_duplicate = true;
         }
     }
@@ -1174,6 +1221,11 @@ if($config['cf_sms_use'] && ($default['de_sms_use2'] || $default['de_sms_use3'])
 
             $sms_messages[] = array('recv' => $recv_number, 'send' => $send_number, 'cont' => $sms_content);
             $sms_count++;
+        }
+
+        if (function_exists('shop_order_sms_rate_filter')) {
+            $sms_messages = shop_order_sms_rate_filter($sms_messages, preg_replace('/[^0-9]/', '', $od_hp));
+            $sms_count = count($sms_messages);
         }
 
         // SMS 전송

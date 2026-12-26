@@ -132,11 +132,11 @@ if (!function_exists('get_sql_affected_rows')) {
             $link = $g5['connect_db'];
         }
 
-        if (function_exists('mysqli_affected_rows') && G5_MYSQLI_USE) {
-            return @mysqli_affected_rows($link);
-        } else {
-            return @mysql_affected_rows($link);
+        // 5.6.68부터는 G5_MYSQLI_USE 설정과 실제 연결 방식이 다를 수 있다.
+        if ($link instanceof mysqli) {
+            return (int) mysqli_affected_rows($link);
         }
+        return is_resource($link) && function_exists('mysql_affected_rows') ? (int) mysql_affected_rows($link) : 0;
     }
 }
 

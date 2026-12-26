@@ -272,8 +272,13 @@ function pg_anchor($anc_id) {
 <?php
 }
 
-$naverpay_button_js = '';
-include_once(G5_SHOP_PATH.'/settle_naverpay.inc.php');
+// 결제창의 간편결제와 별개로, 구 코어에서 활성화한 직접 연동만 불러온다.
+$naverpay_button_js = $naverpay_request_js = '';
+if (defined('G5_SHOP_DIRECT_NAVERPAY') && G5_SHOP_DIRECT_NAVERPAY
+    && (!defined('G5_GNUBOARD_VER') || version_compare(G5_GNUBOARD_VER, '5.6.67', '<'))
+    && is_file(G5_SHOP_PATH.'/settle_naverpay.inc.php')) {
+    include_once(G5_SHOP_PATH.'/settle_naverpay.inc.php');
+}
 ?>
 
 <?php if($is_orderable) { ?>

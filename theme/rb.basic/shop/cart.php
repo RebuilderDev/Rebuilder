@@ -303,7 +303,8 @@ $price_calc = "((" . $price_base . " * ct_qty) + COALESCE(ct_date_extra_price, 0
         <a href="<?php echo shop_category_url($continue_ca_id); ?>" class="btn01">쇼핑 계속하기</a>
         <button type="button" onclick="return form_check('buy');" class="btn_submit">주문하기</button>
 
-        <?php if ($naverpay_button_js) { ?>
+        <?php if (!empty($naverpay_button_js) && defined('G5_SHOP_DIRECT_NAVERPAY') && G5_SHOP_DIRECT_NAVERPAY
+                && (!defined('G5_GNUBOARD_VER') || version_compare(G5_GNUBOARD_VER, '5.6.67', '<'))) { ?>
         <div class="cart-naverpay"><?php echo $naverpay_request_js.$naverpay_button_js; ?></div>
         <?php } ?>
         <?php } ?>
