@@ -3130,6 +3130,30 @@ foreach ($rb_side_panels as $rb_side_panel) {
             $item.removeData('_rbDescendantSortableStates');
         }
 
+        // 섹션 사이와 마지막 섹션 아래에는 Sortable이 기준으로 삼을 외부 모듈이 없을 수 있다.
+        // placeholder가 사라지기 전의 화면 위치로 삽입할 섹션 경계를 기억한다.
+        function findSectionExit($origin, point) {
+            var $outer = $origin.parent('.rb_section_box').parent('.flex_box');
+            if (!$outer.length || !point || !pointInsideElement(point.clientX, point.clientY, $outer[0])) return null;
+
+            var $hit = $(document.elementFromPoint(point.clientX, point.clientY));
+            if ($hit.closest('.rb_layout_box, .admin_ov, .flex_box_inner').length) return null;
+            var $box = $hit.closest('.flex_box');
+            if (!$box.is($outer) && !$box.parent('.rb_section_box').parent().is($outer)) return null;
+
+            // 여백이 없는 두 섹션도 경계 위아래 8px에서 분리할 수 있게 한다.
+            var boundary = null;
+            $outer.children('.rb_section_box:visible, .rb_layout_box:visible').each(function() {
+                var rect = this.getBoundingClientRect();
+                var section = this.classList.contains('rb_section_box');
+                if (rect.top > point.clientY || (section && rect.top + 8 > point.clientY)) return false;
+                boundary = section && point.clientY >= rect.bottom - 8
+                    ? { section: this, outer: $outer[0], y: rect.bottom }
+                    : null;
+            });
+            return boundary;
+        }
+
         function findModuleInnerTargetByPoint(clientX, clientY, $item) {
             if (clientX == null || clientY == null || !$item || !$item.length) return null;
 
@@ -3253,6 +3277,12 @@ foreach ($rb_side_panels as $rb_side_panel) {
                     delay: 60,
                     helper: function(event, item) {
                         var $item = $(item);
+                        var $section = $flexBox.parent('.rb_section_box');
+                        if ($section.length) {
+                            // 원본 모듈이 숨겨져도 출발 섹션의 아래 경계가 위로 뛰지 않도록 한다.
+                            $item.data('_rbOriginMinHeight', $section[0].style.minHeight);
+                            $section.css('min-height', $section.css('height'));
+                        }
                         var pointer = getModulePointer(event);
                         var pageX = (typeof event.pageX === 'number') ? event.pageX : ((pointer ? pointer.clientX : 0) + (window.pageXOffset || 0));
                         var pageY = (typeof event.pageY === 'number') ? event.pageY : ((pointer ? pointer.clientY : 0) + (window.pageYOffset || 0));
@@ -3354,6 +3384,35 @@ foreach ($rb_side_panels as $rb_side_panel) {
 
 
 
+                    sort: function(event, ui) {
+                        if (!$flexBox.parent().hasClass('rb_section_box')) return;
+                        var point = getModulePointer(event);
+                        var exit = findSectionExit($flexBox, point);
+                        // 다른 섹션에 생긴 임시 칸이 바깥 여백을 밀어냈다면 원래 경계도 확인한다.
+                        if (!exit && point && ui.placeholder.parent()[0] !== $flexBox[0] &&
+                            ui.placeholder.parent().parent().hasClass('rb_section_box') &&
+                            point.clientY >= ui.placeholder[0].getBoundingClientRect().top) {
+                            ui.placeholder.hide();
+                            exit = findSectionExit($flexBox, point);
+                        }
+                        var $guide = ui.helper.children('.rb-section-exit-guide');
+                        if (!exit) {
+                            ui.item.removeData('_rbSectionExit');
+                            $guide.hide();
+                            ui.placeholder.show();
+                            return;
+                        }
+                        ui.item.data('_rbSectionExit', exit);
+                        if (!$guide.length) {
+                            $guide = $('<span class="rb-section-exit-guide" aria-hidden="true"></span>')
+                                .css({position:'fixed', height:3, background:'#00d6ee', pointerEvents:'none'})
+                                .appendTo(ui.helper);
+                        }
+                        var rect = exit.outer.getBoundingClientRect();
+                        $guide.css({left:rect.left, top:exit.y - 1, width:rect.width}).show();
+                        ui.placeholder.hide();
+                    },
+
                     receive: function(event, ui) {
                         if (!isValidModuleTarget(ui.item, $flexBox)) {
                             ui.item.data('_rbDropInvalid', true);
@@ -3407,8 +3466,12 @@ foreach ($rb_side_panels as $rb_side_panel) {
                             var clientY = ui.item.data('_rbLastClientY');
                             var $innerTarget = null;
 
-                            // Sortable이 이미 자식 영역에 넣었다면 그 결과를 우선한다.
-                            if ($toFlex.hasClass('flex_box_inner')) {
+                            var exit = ui.item.data('_rbSectionExit');
+                            if (exit && exit.section.parentNode === exit.outer && isValidModuleTarget(ui.item, $(exit.outer))) {
+                                // 실제 도착 위치를 먼저 확정해야 하위 모듈까지 섹션 키와 UID가 해제된다.
+                                $(exit.section).after(ui.item);
+                                syncModuleOrder($toFlex);
+                            } else if ($toFlex.hasClass('flex_box_inner')) {
                                 $innerTarget = $toFlex;
                             } else {
                                 var storedInner = ui.item.data('_rbInnerDropTarget');
@@ -3452,12 +3515,17 @@ foreach ($rb_side_panels as $rb_side_panel) {
                             alert('안전하지 않은 이동이 감지되어 모듈을 원래 위치로 복구했습니다.');
                         } finally {
                             $(document).off('.rbModDragTrack');
+                            var minHeight = ui.item.data('_rbOriginMinHeight');
+                            if (minHeight !== undefined) {
+                                $fromFlex.parent('.rb_section_box').css('min-height', minHeight);
+                                ui.item.removeData('_rbOriginMinHeight');
+                            }
                             restoreDescendantSortables(ui.item);
                             $('.flex_box').removeClass('rb-mod-sorting');
                             ui.item.removeClass('dragging');
                             ui.item.removeData('_rbDropInvalid').removeData('_rbDomSnapshot')
                                 .removeData('_rbLastClientX').removeData('_rbLastClientY')
-                                .removeData('_rbInnerDropTarget').removeData('_rbSaveWasVisible').removeData('_fromFlex');
+                                .removeData('_rbInnerDropTarget').removeData('_rbSectionExit').removeData('_rbSaveWasVisible').removeData('_fromFlex');
 
                             var refreshTargets = [];
                             [$fromFlex, $toFlex].forEach(function($target) {
