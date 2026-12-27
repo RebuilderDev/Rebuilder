@@ -1,6 +1,7 @@
 <?php
 $sub_menu = '000200';
 include_once('./_common.php');
+include_once(__DIR__.'/rb_layout_filter.lib.php');
 
 auth_check_menu($auth, $sub_menu, "r");
 
@@ -25,24 +26,9 @@ if(isset($_GET['tables']) && $_GET['tables'] == "rb_module_shop") {
 $listall = '<a href="'.$_SERVER['SCRIPT_NAME'].'" class="ov_listall" '.$cr1.'>커뮤니티모듈</a>';
 $listall2 = '<a href="'.$_SERVER['SCRIPT_NAME'].'?tables=rb_module_shop" class="ov_listall" '.$cr2.'>마켓모듈</a>';
 
-
-
-
-$where = " where ";
-$sql_search = "";
-
-$sfl = in_array($sfl, array('md_title', 'md_theme', 'md_layout_name')) ? $sfl : '';
-
-if ($stx != "") {
-    if ($sfl != "") {
-        $sql_search .= " $where $sfl like '%$stx%' ";
-        $where = " and ";
-    }
-}
-
-$sql_common = " from {$table_name} ";
-$sql_common .= $sql_search;
-
+$filters = rb_layout_list_filters($_GET);
+$sfl = in_array($sfl, array('md_title', 'md_theme', 'md_layout_name'), true) ? $sfl : 'md_title';
+$sql_common = " from {$table_name} ".rb_layout_list_where('md', $filters, $sfl, $stx);
 
 // 테이블의 전체 레코드수만 얻음
 $sql = " select count(*) as cnt " . $sql_common;
@@ -54,12 +40,12 @@ $total_page  = ceil($total_count / $rows);  // 전체 페이지 계산
 if ($page < 1 || $page > $total_page) { $page = 1; }
 $from_record = ($page - 1) * $rows; // 시작 열을 구함
 
-if (!$sst)
-{
-    $sst  = "md_id";
-    $sod = "asc";
-}
+$sort_fields = array('md_id', 'md_title', 'md_theme', 'md_layout_name', 'md_layout', 'md_sec_uid', 'md_type', 'md_order_id', 'md_datetime');
+if (!in_array($sst, $sort_fields, true)) $sst = 'md_id';
+$sod = strtolower((string)$sod) === 'desc' ? 'desc' : 'asc';
 $sql_order = "order by $sst $sod";
+$sort_query = http_build_query(array('tables'=>$table_name) + $filters, '', '&amp;');
+$list_query = rb_layout_list_query($table_name, $filters);
 
 // 출력할 레코드를 얻음
 $sql  = " select *
@@ -75,28 +61,16 @@ $result = sql_query($sql);
     <span class="btn_ov01"><span class="ov_txt">생성된 모듈 수</span><span class="ov_num">  <?php echo number_format($total_count); ?>개</span></span>
 </div>
 
-<form name="flist" class="local_sch01 local_sch">
-<input type="hidden" name="page" value="1">
-<input type="hidden" name="tables" value="<?php echo $table_name; ?>">
-
-<label for="sfl" class="sound_only">검색대상</label>
-<select name="sfl" id="sfl">
-    <option value="md_title"<?php echo get_selected($sfl, "md_title", true); ?>>모듈명</option>
-    <option value="md_theme"<?php echo get_selected($sfl, "md_theme", true); ?>>적용테마</option>
-    <option value="md_layout_name"<?php echo get_selected($sfl, "md_layout_name", true); ?>>적용레이아웃</option>
-</select>
-
-<label for="stx" class="sound_only">검색어<strong class="sound_only"> 필수</strong></label>
-<input type="text" name="stx" value="<?php echo $stx; ?>" id="stx" required class="required frm_input">
-<input type="submit" value="검색" class="btn_submit">
-
-</form>
+<?php rb_layout_list_search($table_name, 'md', $filters, $sfl, $stx); ?>
 
 <form name="fmodulelist" method="post" action="./modulelistupdate.php" autocomplete="off">
 <input type="hidden" name="sst" value="<?php echo $sst; ?>">
 <input type="hidden" name="sod" value="<?php echo $sod; ?>">
 <input type="hidden" name="sfl" value="<?php echo $sfl; ?>">
-<input type="hidden" name="stx" value="<?php echo $stx; ?>">
+<input type="hidden" name="stx" value="<?php echo htmlspecialchars($stx, ENT_QUOTES, 'UTF-8'); ?>">
+<?php foreach ($filters as $key => $value) { ?>
+<input type="hidden" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>">
+<?php } ?>
 <input type="hidden" name="page" value="<?php echo $page; ?>">
 <input type="hidden" name="tables" value="<?php echo $table_name; ?>">
 
@@ -105,15 +79,15 @@ $result = sql_query($sql);
     <caption><?php echo $g5['title']; ?> 목록</caption>
     <thead>
     <tr>
-        <th scope="col"><?php echo subject_sort_link("md_id"); ?>ID</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_title"); ?>모듈명</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_theme"); ?>테마</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_layout_name"); ?>레이아웃</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_layout"); ?>영역</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_sec_uid"); ?>부모섹션</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_type"); ?>타입</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_order_id"); ?>진열순서</a></th>
-        <th scope="col"><?php echo subject_sort_link("md_datetime"); ?>생성일시</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_id", $sort_query); ?>ID</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_title", $sort_query); ?>모듈명</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_theme", $sort_query); ?>테마</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_layout_name", $sort_query); ?>레이아웃</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_layout", $sort_query); ?>영역</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_sec_uid", $sort_query); ?>부모섹션</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_type", $sort_query); ?>타입</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_order_id", $sort_query); ?>진열순서</a></th>
+        <th scope="col"><?php echo subject_sort_link("md_datetime", $sort_query); ?>생성일시</a></th>
         <th scope="col">관리</th>
     </tr>
     </thead>
@@ -124,7 +98,7 @@ $result = sql_query($sql);
     {
 
         if ($is_admin == 'super')
-            $s_del = '<a href="./moduleformupdate.php?tables='.$table_name.'&amp;w=d&amp;md_id='.$row['md_id'].'&amp;'.$qstr.'" onclick="return delete_confirm(this);" class="btn btn_02"><span class="sound_only">'.get_text($row['md_title']).' </span>삭제</a> ';
+            $s_del = '<a href="./moduleformupdate.php?w=d&amp;md_id='.$row['md_id'].'&amp;'.$list_query.'" onclick="return delete_confirm(this);" class="btn btn_02"><span class="sound_only">'.get_text($row['md_title']).' </span>삭제</a> ';
 
         if($row['md_type'] == "latest") {
             $md_type = "최신글";
@@ -211,7 +185,7 @@ $result = sql_query($sql);
 
 </form>
 
-<?php echo get_paging(G5_IS_MOBILE ? $config['cf_mobile_pages'] : $config['cf_write_pages'], $page, $total_page, "{$_SERVER['SCRIPT_NAME']}?tables=$table_name&amp;$qstr&amp;page="); ?>
+<?php echo get_paging(G5_IS_MOBILE ? $config['cf_mobile_pages'] : $config['cf_write_pages'], $page, $total_page, "{$_SERVER['SCRIPT_NAME']}?{$list_query}&amp;page="); ?>
 
 <?php
 include_once (G5_ADMIN_PATH.'/admin.tail.php');

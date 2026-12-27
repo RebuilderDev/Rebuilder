@@ -1,6 +1,7 @@
 <?php
 $sub_menu = '000210';
 include_once('./_common.php');
+include_once(__DIR__.'/rb_layout_filter.lib.php');
 
 auth_check_menu($auth, $sub_menu, "r");
 
@@ -27,24 +28,9 @@ $module_table = ($table_name === 'rb_section_shop') ? 'rb_module_shop' : 'rb_mod
 $listall = '<a href="'.$_SERVER['SCRIPT_NAME'].'" class="ov_listall" '.$cr1.'>커뮤니티섹션</a>';
 $listall2 = '<a href="'.$_SERVER['SCRIPT_NAME'].'?tables=rb_section_shop" class="ov_listall" '.$cr2.'>마켓섹션</a>';
 
-
-
-
-$where = " where ";
-$sql_search = "";
-
-$sfl = in_array($sfl, array('sec_title', 'sec_theme', 'sec_layout_name')) ? $sfl : '';
-
-if ($stx != "") {
-    if ($sfl != "") {
-        $sql_search .= " $where $sfl like '%$stx%' ";
-        $where = " and ";
-    }
-}
-
-$sql_common = " from {$table_name} ";
-$sql_common .= $sql_search;
-
+$filters = rb_layout_list_filters($_GET);
+$sfl = in_array($sfl, array('sec_title', 'sec_theme', 'sec_layout_name'), true) ? $sfl : 'sec_title';
+$sql_common = " from {$table_name} ".rb_layout_list_where('sec', $filters, $sfl, $stx);
 
 // 테이블의 전체 레코드수만 얻음
 $sql = " select count(*) as cnt " . $sql_common;
@@ -56,12 +42,12 @@ $total_page  = ceil($total_count / $rows);  // 전체 페이지 계산
 if ($page < 1 || $page > $total_page) { $page = 1; }
 $from_record = ($page - 1) * $rows; // 시작 열을 구함
 
-if (!$sst)
-{
-    $sst  = "sec_id";
-    $sod = "asc";
-}
+$sort_fields = array('sec_id', 'sec_title', 'sec_theme', 'sec_layout_name', 'sec_layout', 'sec_uid', 'sec_order_id', 'sec_datetime');
+if (!in_array($sst, $sort_fields, true)) $sst = 'sec_id';
+$sod = strtolower((string)$sod) === 'desc' ? 'desc' : 'asc';
 $sql_order = "order by $sst $sod";
+$sort_query = http_build_query(array('tables'=>$table_name) + $filters, '', '&amp;');
+$list_query = rb_layout_list_query($table_name, $filters);
 
 // 출력할 레코드를 얻음
 $sql  = " select *
@@ -109,22 +95,7 @@ $i = 0;
     <span class="btn_ov01"><span class="ov_txt">생성된 섹션 수</span><span class="ov_num">  <?php echo number_format($total_count); ?>개</span></span>
 </div>
 
-<form name="flist" class="local_sch01 local_sch">
-<input type="hidden" name="page" value="1">
-<input type="hidden" name="tables" value="<?php echo $table_name; ?>">
-
-<label for="sfl" class="sound_only">검색대상</label>
-<select name="sfl" id="sfl">
-    <option value="sec_title"<?php echo get_selected($sfl, "sec_title", true); ?>>섹션명</option>
-    <option value="sec_theme"<?php echo get_selected($sfl, "sec_theme", true); ?>>적용테마</option>
-    <option value="sec_layout_name"<?php echo get_selected($sfl, "sec_layout_name", true); ?>>적용레이아웃</option>
-</select>
-
-<label for="stx" class="sound_only">검색어<strong class="sound_only"> 필수</strong></label>
-<input type="text" name="stx" value="<?php echo $stx; ?>" id="stx" required class="required frm_input">
-<input type="submit" value="검색" class="btn_submit">
-
-</form>
+<?php rb_layout_list_search($table_name, 'sec', $filters, $sfl, $stx); ?>
 
 <div class="local_desc01 local_desc">
     <p>
@@ -136,7 +107,10 @@ $i = 0;
 <input type="hidden" name="sst" value="<?php echo $sst; ?>">
 <input type="hidden" name="sod" value="<?php echo $sod; ?>">
 <input type="hidden" name="sfl" value="<?php echo $sfl; ?>">
-<input type="hidden" name="stx" value="<?php echo $stx; ?>">
+<input type="hidden" name="stx" value="<?php echo htmlspecialchars($stx, ENT_QUOTES, 'UTF-8'); ?>">
+<?php foreach ($filters as $key => $value) { ?>
+<input type="hidden" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>">
+<?php } ?>
 <input type="hidden" name="page" value="<?php echo $page; ?>">
 <input type="hidden" name="tables" value="<?php echo $table_name; ?>">
 
@@ -145,15 +119,15 @@ $i = 0;
     <caption><?php echo $g5['title']; ?> 목록</caption>
     <thead>
     <tr>
-        <th scope="col"><?php echo subject_sort_link("sec_id"); ?>ID</a></th>
-        <th scope="col"><?php echo subject_sort_link("sec_title"); ?>섹션명</a></th>
-        <th scope="col"><?php echo subject_sort_link("secd_theme"); ?>테마</a></th>
-        <th scope="col"><?php echo subject_sort_link("sec_layout_name"); ?>레이아웃</a></th>
-        <th scope="col"><?php echo subject_sort_link("sec_layout"); ?>영역</a></th>
-        <th scope="col"><?php echo subject_sort_link("sec_uid"); ?>고유키</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_id", $sort_query); ?>ID</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_title", $sort_query); ?>섹션명</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_theme", $sort_query); ?>테마</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_layout_name", $sort_query); ?>레이아웃</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_layout", $sort_query); ?>영역</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_uid", $sort_query); ?>고유키</a></th>
         <th scope="col">내부모듈</th>
-        <th scope="col"><?php echo subject_sort_link("sec_order_id"); ?>진열순서</a></th>
-        <th scope="col"><?php echo subject_sort_link("sec_datetime"); ?>생성일시</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_order_id", $sort_query); ?>진열순서</a></th>
+        <th scope="col"><?php echo subject_sort_link("sec_datetime", $sort_query); ?>생성일시</a></th>
         <th scope="col">관리</th>
     </tr>
     </thead>
@@ -164,7 +138,7 @@ $i = 0;
         $row = $rows_data[$i];
 
         if ($is_admin == 'super')
-            $s_del = '<a href="./sectionformupdate.php?tables='.$table_name.'&amp;w=d&amp;sec_id='.$row['sec_id'].'&amp;'.$qstr.'" onclick="return delete_confirm(this);" class="btn btn_02"><span class="sound_only">'.get_text($row['sec_title']).' </span>삭제</a> ';
+            $s_del = '<a href="./sectionformupdate.php?w=d&amp;sec_id='.$row['sec_id'].'&amp;'.$list_query.'" onclick="return delete_confirm(this);" class="btn btn_02"><span class="sound_only">'.get_text($row['sec_title']).' </span>삭제</a> ';
 
         $bg = 'bg'.($i%2);
     ?>
@@ -237,7 +211,7 @@ $i = 0;
 
 </form>
 
-<?php echo get_paging(G5_IS_MOBILE ? $config['cf_mobile_pages'] : $config['cf_write_pages'], $page, $total_page, "{$_SERVER['SCRIPT_NAME']}?tables=$table_name&amp;$qstr&amp;page="); ?>
+<?php echo get_paging(G5_IS_MOBILE ? $config['cf_mobile_pages'] : $config['cf_write_pages'], $page, $total_page, "{$_SERVER['SCRIPT_NAME']}?{$list_query}&amp;page="); ?>
 
 <?php
 include_once (G5_ADMIN_PATH.'/admin.tail.php');

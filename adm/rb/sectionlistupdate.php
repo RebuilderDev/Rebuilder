@@ -1,6 +1,7 @@
 <?php
 $sub_menu = '000210';
 include_once('./_common.php');
+include_once(__DIR__.'/rb_layout_filter.lib.php');
 include_once(G5_PATH . '/rb/rb.config/layout.cache.php');
 
 check_demo();
@@ -10,7 +11,7 @@ auth_check_menu($auth, $sub_menu, "w");
 check_admin_token();
 
 $post_sec_id_count = (isset($_POST['sec_id']) && is_array($_POST['sec_id'])) ? count($_POST['sec_id']) : 0;
-$table_name = (isset($_POST['tables']) && $_POST['tables']) ? $_POST['tables'] : 'rb_section';
+$table_name = isset($_POST['tables']) && $_POST['tables'] === 'rb_section_shop' ? 'rb_section_shop' : 'rb_section';
 
 for ($i=0; $i<$post_sec_id_count; $i++)
 {
@@ -40,5 +41,5 @@ for ($i=0; $i<$post_sec_id_count; $i++)
 
 rb_layout_cache_delete_all();
 
-goto_url("./section_list.php?tables=$table_name&amp;$qstr");
-
+$list_query = rb_layout_list_query($table_name, rb_layout_list_filters($_POST));
+goto_url("./section_list.php?{$list_query}");

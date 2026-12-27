@@ -1,6 +1,7 @@
 <?php
 $sub_menu = '000210';
 include_once('./_common.php');
+include_once(__DIR__.'/rb_layout_filter.lib.php');
 include_once(G5_PATH . '/rb/rb.config/layout.cache.php');
 
 auth_check_menu($auth, $sub_menu, "d");
@@ -45,5 +46,5 @@ if ($w == "d") {
     rb_layout_cache_delete_all();
 }
 
-goto_url("./section_list.php?tables={$table_name}&amp;{$qstr}");
-
+$list_query = rb_layout_list_query($table_name, rb_layout_list_filters($_REQUEST));
+goto_url("./section_list.php?{$list_query}");
