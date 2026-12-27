@@ -285,12 +285,18 @@ function rb_member_consent_sql($marketing, $thirdparty, $log)
 // Check the target board before reading a feed, a module, or its cache.
 function rb_board_can_read($board)
 {
+    return rb_board_visible($board, true);
+}
+
+// 목록만 확인할 때도 그룹과 본인·성인인증 제한은 동일하게 적용한다.
+function rb_board_visible($board, $read)
+{
     global $g5, $member, $config;
     if (empty($board['bo_table'])) return false;
-    if (function_exists('g5_board_visible')) return g5_board_visible($board, true);
+    if (function_exists('g5_board_visible')) return g5_board_visible($board, $read);
 
     $level = (int)($member['mb_level'] ?? 1);
-    if ($level < (int)($board['bo_list_level'] ?? 1) || $level < (int)($board['bo_read_level'] ?? 1)) return false;
+    if ($level < (int)($board['bo_list_level'] ?? 1) || ($read && $level < (int)($board['bo_read_level'] ?? 1))) return false;
     $group = get_group($board['gr_id'], true);
     $id = (string)($member['mb_id'] ?? '');
     $super = $id !== '' && $id === (string)($config['cf_admin'] ?? '');

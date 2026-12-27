@@ -1597,6 +1597,100 @@ function byteFormat($bytes, $unit = "", $decimals = 2) {
     return sprintf('%.' . $decimals . 'f '.$unit, $value);
 }
 
+// 제한된 최신글은 목록 표시 정보만 조회한다. 본문, 첨부파일, SEO 주소와 공용 캐시는 사용하지 않는다.
+function rb_latest_restricted_rows($board, $rows, $subject_len, $md_sca, $md_order, $is_notice, $marker, $latest_skin_url)
+{
+    global $g5;
+    $rows = max(0, (int)$rows);
+    $can_list = rb_board_visible($board, false);
+    $table = $g5['write_prefix'].$board['bo_table'];
+    $fields = 'wr_id, wr_name, wr_datetime, wr_hit, wr_comment, ca_name';
+    if ($can_list) $fields .= ', wr_subject';
+    $sql = "SELECT {$fields} FROM {$table} WHERE wr_is_comment = 0";
+    if ($md_sca !== '') $sql .= " AND ca_name = '".sql_real_escape_string($md_sca)."'";
+    $sql .= ' ORDER BY ';
+    $notices = array_filter(array_map('intval', explode(',', $board['bo_notice'])));
+    if ($is_notice && $notices) {
+        $sql .= 'CASE WHEN wr_id IN ('.implode(',', $notices).') THEN 0 ELSE 1 END, ';
+    }
+    $orders = array('wr_num', 'wr_hit desc', 'wr_good desc', 'wr_comment desc', 'rand()');
+    $sql .= in_array($md_order, $orders, true) ? $md_order : 'wr_num';
+    $result = sql_query($sql." LIMIT 0, {$rows}");
+    $list = array();
+    $href = get_pretty_url($board['bo_table']);
+    while ($row = sql_fetch_array($result)) {
+        $subject = $can_list ? conv_subject($row['wr_subject'], $subject_len ?: $board['bo_subject_len'], '…') : $marker;
+        $name = get_text($row['wr_name']);
+        $date = $row['wr_datetime'];
+        $day = substr($date, 0, 10);
+        $comments = (int)$row['wr_comment'];
+        $new = !empty($board['bo_new']) && $date >= date('Y-m-d H:i:s', G5_SERVER_TIME - $board['bo_new'] * 3600);
+        $hot = !empty($board['bo_hot']) && (int)$row['wr_hit'] >= $board['bo_hot'];
+        // 실제 글번호를 넘기면 스킨에서 본문 이미지나 제목을 포함한 주소를 다시 조회할 수 있다.
+        $list[] = array(
+            'bo_table'=>$board['bo_table'], 'wr_id'=>0, 'href'=>$href, 'comment_href'=>$href,
+            'subject'=>$subject, 'wr_subject'=>$can_list ? get_text($row['wr_subject']) : $marker,
+            'wr_content'=>$marker.'_body', 'content'=>$marker.'_body', 'wr_2'=>'', 'wr_option'=>'',
+            'wr_file'=>0, 'file'=>array('count'=>0), 'first_file_thumb'=>array('bf_file'=>'', 'bf_content'=>''),
+            'wr_name'=>$name, 'name'=>$name, 'ca_name'=>get_text($row['ca_name']),
+            'wr_datetime'=>$date, 'datetime'=>$day, 'datetime2'=>$day === G5_TIME_YMD ? substr($date, 11, 5) : substr($date, 5, 5),
+            'wr_hit'=>(int)$row['wr_hit'], 'wr_comment'=>$comments,
+            'comment_cnt'=>$comments ? '<span class="cnt_cmt">'.$comments.'</span>' : '',
+            'is_notice'=>in_array((int)$row['wr_id'], $notices, true),
+            'icon_new'=>$new ? '<img src="'.$latest_skin_url.'/img/icon_new.gif" class="title_icon" alt="새글"> ' : '',
+            'icon_hot'=>$hot ? '<i class="fa fa-heart" aria-hidden="true"></i> ' : '',
+            'icon_file'=>'', 'icon_secret'=>'', 'icon_link'=>'', 'icon_reply'=>'',
+        );
+    }
+    return $list;
+}
+
+// 스킨이 직접 get_list_thumbnail()을 호출해도 실제 글이나 첨부파일을 조회하지 않는다.
+// 글번호 0은 게시판 목록으로 연결된다. 렌더링 동안에만 요청 내부 캐시와 기본 이미지 훅을 사용한다.
+function rb_latest_restricted_html($boards, $marker, $latest_skin_path, $latest_skin_url, $options, $rb_module_table, $bo_table, $bo_subject, $list, $tabs = null)
+{
+    global $g5, $g5_object;
+    $saved = array();
+    $placeholder = array('wr_id'=>0, 'wr_option'=>'secret', 'wr_content'=>'', 'rb_latest_placeholder'=>true);
+    $no_image = static function ($thumb, $table, $write) {
+        if (empty($write['rb_latest_placeholder'])) return $thumb;
+        $image = G5_THEME_URL.'/rb.img/no_image.png';
+        return array('src'=>$image, 'ori'=>$image, 'alt'=>'이미지가 없습니다.');
+    };
+    foreach ($boards as $table) {
+        if ($g5_object->exists('bbs', 0, $table)) $saved[$table] = $g5_object->get('bbs', 0, $table);
+        $g5_object->set('bbs', 0, $placeholder, $table);
+    }
+    add_replace('is_secret_list_thumbnail', $no_image, 100, 3);
+    ob_start();
+    try {
+        if ($tabs === null) {
+            include $latest_skin_path.'/latest.skin.php';
+        } else {
+            include $latest_skin_path.'/latest.tabs.skin.php';
+        }
+        $html = ob_get_contents();
+    } finally {
+        ob_end_clean();
+        delete_replace('is_secret_list_thumbnail', $no_image, 100);
+        foreach ($boards as $table) {
+            if (array_key_exists($table, $saved)) $g5_object->set('bbs', 0, $saved[$table], $table);
+            else $g5_object->delete('bbs', 0, $table);
+        }
+    }
+
+    // 스킨의 strip_tags / 이스케이프 처리 후 안내 문구에만 색상을 지정한다.
+    // 속성(aria-label 등)에는 텍스트만 남기고, 줄바꿈과 말줄임은 스킨에 맡긴다.
+    $messages = array(
+        $marker.'_body' => '게시물을 읽을 권한이 없습니다. 로그인 후 이용하시거나 권한을 확인해주세요.',
+        $marker => '게시물을 읽을 권한이 없습니다.',
+    );
+    foreach ($messages as $token => $message) {
+        $html = str_replace('>'.$token.'<', ' style="color:#999">'.$message.'<', $html);
+    }
+    return strtr($html, $messages);
+}
+
 // 최신글 함수(메인용)
 function rb_latest($bo_table, $skin_dir='', $rows=10, $subject_len=40, $cache_time=1, $options='', $md_sca='', $md_order='', $rb_module_table='', $is_notice=0)
 {
@@ -1627,7 +1721,14 @@ function rb_latest($bo_table, $skin_dir='', $rows=10, $subject_len=40, $cache_ti
     }
 
     $board = get_board_db($bo_table, true);
-    if (!$board || !rb_board_can_read($board)) return '';
+    if (!$board) return '';
+    if (!rb_board_can_read($board)) {
+        if (!in_array($rb_module_table, array('rb_module', 'rb_module_shop'), true)) return '';
+        $marker = uniqid('rb_latest_denied_');
+        $list = rb_latest_restricted_rows($board, $rows, $subject_len, $md_sca, $md_order, $is_notice, $marker, $latest_skin_url);
+        return rb_latest_restricted_html(array($bo_table), $marker, $latest_skin_path, $latest_skin_url,
+            $options, $rb_module_table, $bo_table, get_text($board['bo_subject']), $list);
+    }
     $use_cache = G5_USE_CACHE && rb_board_can_share_latest($board);
     $caches = false;
 
@@ -1764,6 +1865,8 @@ function rb_latest_tabs($skin_dir = '', $json_list = '', $rows = 10, $subject_le
     if (!is_array($tab_items) || !count($tab_items)) return '';
 
     $tabs = [];
+    $restricted = array();
+    $marker = uniqid('rb_latest_denied_');
     foreach ($tab_items as $item) {
         if (strpos($item, '||') !== false) {
             list($bo_table, $md_sca) = explode('||', $item);
@@ -1773,7 +1876,16 @@ function rb_latest_tabs($skin_dir = '', $json_list = '', $rows = 10, $subject_le
         }
 
         $board = get_board_db($bo_table, true);
-        if (!$board || !rb_board_can_read($board)) continue;
+        if (!$board) continue;
+        if (!rb_board_can_read($board)) {
+            if (!in_array($rb_module_table, array('rb_module', 'rb_module_shop'), true)) continue;
+            $restricted[$bo_table] = $bo_table;
+            $tabs[] = array(
+                'bo_table' => $bo_table, 'sca' => $md_sca, 'bo_subject' => get_text($board['bo_subject']),
+                'list' => rb_latest_restricted_rows($board, $rows, $subject_len, $md_sca, $md_order, $is_notice, $marker, $latest_skin_url),
+            );
+            continue;
+        }
 
         $bo_subject = get_text($board['bo_subject']);
 
@@ -1833,6 +1945,10 @@ function rb_latest_tabs($skin_dir = '', $json_list = '', $rows = 10, $subject_le
         ];
     }
 
+    if ($restricted) {
+        return rb_latest_restricted_html($restricted, $marker, $latest_skin_path, $latest_skin_url,
+            $options, $rb_module_table, $bo_table, '', array(), $tabs);
+    }
     ob_start();
     $rb_module_table = isset($rb_module_table) ? $rb_module_table : '';
     include $latest_skin_path.'/latest.tabs.skin.php';
