@@ -8,30 +8,30 @@ auth_check_menu($auth, $sub_menu, "w");
 check_admin_token();
 
 if (isset($_POST['install']) && $_POST['install'] == 1) {
-    rb_admin_check_upload_images(
-        array('bu_logo_pc', 'bu_logo_pc_w', 'bu_logo_mo', 'bu_logo_mo_w'),
-        '로고에는 이미지 파일(GIF, JPG, PNG, BMP, WEBP)만 등록할 수 있습니다.'
-    );
-
-    @mkdir(G5_DATA_PATH."/logos", G5_DIR_PERMISSION);
-    @chmod(G5_DATA_PATH."/logos", G5_DIR_PERMISSION);
-
-    $lpimg = isset($_FILES['bu_logo_pc']['tmp_name']) ? $_FILES['bu_logo_pc']['tmp_name'] : null;
-    $lpimg_name = isset($_FILES['bu_logo_pc']['name']) ? $_FILES['bu_logo_pc']['name'] : null;
-
-    $lpwimg = isset($_FILES['bu_logo_pc_w']['tmp_name']) ? $_FILES['bu_logo_pc_w']['tmp_name'] : null;
-    $lpwimg_name = isset($_FILES['bu_logo_pc_w']['name']) ? $_FILES['bu_logo_pc_w']['name'] : null;
-
-    $lmimg = isset($_FILES['bu_logo_mo']['tmp_name']) ? $_FILES['bu_logo_mo']['tmp_name'] : null;
-    $lmimg_name = isset($_FILES['bu_logo_mo']['name']) ? $_FILES['bu_logo_mo']['name'] : null;
-
-    $lmwimg = isset($_FILES['bu_logo_mo_w']['tmp_name']) ? $_FILES['bu_logo_mo_w']['tmp_name'] : null;
-    $lmwimg_name = isset($_FILES['bu_logo_mo_w']['name']) ? $_FILES['bu_logo_mo_w']['name'] : null;
-
-    if (isset($bu_logo_pc_del) && $bu_logo_pc_del) @unlink(G5_DATA_PATH."/logos/pc");
-    if (isset($bu_logo_pc_w_del) && $bu_logo_pc_w_del) @unlink(G5_DATA_PATH."/logos/pc_w");
-    if (isset($bu_logo_mo_del) && $bu_logo_mo_del) @unlink(G5_DATA_PATH."/logos/mo");
-    if (isset($bu_logo_mo_w_del) && $bu_logo_mo_w_del) @unlink(G5_DATA_PATH."/logos/mo_w");
+    $logo_slots = array('pc', 'pc_w', 'mo', 'mo_w');
+    $logo_fields = array();
+    $logo_changes = array();
+    foreach ($logo_slots as $slot) {
+        $field = 'bu_logo_'.$slot;
+        $logo_fields[] = $field;
+        $upload = isset($_FILES[$field]) ? $_FILES[$field] : null;
+        if ($upload && isset($upload['error']) && $upload['error'] !== UPLOAD_ERR_NO_FILE) {
+            if ($upload['error'] !== UPLOAD_ERR_OK || empty($upload['name']) || empty($upload['tmp_name'])) {
+                alert('로고 업로드에 실패했습니다. 파일 크기와 서버 설정을 확인해 주세요.');
+            }
+            $logo_changes[$slot] = $upload['tmp_name'];
+        } elseif (!empty($_POST[$field.'_del'])) {
+            $logo_changes[$slot] = null;
+        }
+    }
+    if ($logo_changes) {
+        $logo_theme = isset($config['cf_theme']) ? $config['cf_theme'] : '';
+        $logo_folder = rb_theme_logo_dir($logo_theme);
+        if ($logo_folder === '' || !isset($_POST['rb_logo_theme']) || $_POST['rb_logo_theme'] !== $logo_theme) {
+            alert('현재 적용된 테마를 다시 확인하고 로고를 등록해 주세요.', './rb_form.php#anc_rb1');
+        }
+        rb_admin_check_upload_images($logo_fields, '로고에는 이미지 파일(GIF, JPG, PNG, BMP, WEBP)만 등록할 수 있습니다.');
+    }
 
     //컬럼이 있는지 검사한다.
     $cnt = sql_fetch (" select COUNT(*) as cnt from rb_builder ");
@@ -176,33 +176,23 @@ if (isset($_POST['install']) && $_POST['install'] == 1) {
             sql_query($sql);
     }
 
-    if ($lpimg_name) rb_upload_files($lpimg, 'pc', G5_DATA_PATH."/logos");
-    if ($lpwimg_name) rb_upload_files($lpwimg, 'pc_w', G5_DATA_PATH."/logos");
-    if ($lmimg_name) rb_upload_files($lmimg, 'mo', G5_DATA_PATH."/logos");
-    if ($lmwimg_name) rb_upload_files($lmwimg, 'mo_w', G5_DATA_PATH."/logos");
-
-    $lpimg_in = G5_DATA_PATH."/logos/pc";
-    if (file_exists($lpimg_in)) {
-        $sql = " update rb_builder set bu_logo_pc = 'pc' ";
-        sql_query($sql);
-    }
-
-    $lpwimg_in = G5_DATA_PATH."/logos/pc_w";
-    if (file_exists($lpwimg_in)) {
-        $sql = " update rb_builder set bu_logo_pc_w = 'pc_w' ";
-        sql_query($sql);
-    }
-
-    $lmimg_in = G5_DATA_PATH."/logos/mo";
-    if (file_exists($lmimg_in)) {
-        $sql = " update rb_builder set bu_logo_mo = 'mo' ";
-        sql_query($sql);
-    }
-
-    $lmwimg_in = G5_DATA_PATH."/logos/mo_w";
-    if (file_exists($lmwimg_in)) {
-        $sql = " update rb_builder set bu_logo_mo_w = 'mo_w' ";
-        sql_query($sql);
+    // 기존 공용 파일 및 rb_builder의 공용 로고 설정은 변경하지 않는다.
+    if ($logo_changes) {
+        try {
+            $logo_dir = rb_tp_data_directory($logo_folder);
+        } catch (RuntimeException $e) {
+            alert('테마 로고 폴더를 만들 수 없습니다. data 폴더 권한을 확인해 주세요.');
+        }
+        foreach ($logo_changes as $slot => $tmp) {
+            $dest = $logo_dir.'/'.$slot;
+            if (is_link($dest)) alert('로고 파일 경로를 확인해 주세요.');
+            if ($tmp !== null) {
+                if (!move_uploaded_file($tmp, $dest)) alert('테마 로고 저장에 실패했습니다. 폴더 권한을 확인해 주세요.');
+                @chmod($dest, G5_FILE_PERMISSION);
+            } elseif (is_file($dest) && !unlink($dest)) {
+                alert('테마 로고 삭제에 실패했습니다. 폴더 권한을 확인해 주세요.');
+            }
+        }
     }
 
 } else {

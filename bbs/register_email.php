@@ -46,11 +46,12 @@ if(!$ckey || $ckey !== $key)
 
         <ul class="rb_login_box">
 
-                    <?php if (!empty($rb_builder['bu_logo_pc'])) { ?>
-                        <a href="<?php echo G5_URL ?>"><img src="<?php echo G5_URL ?>/data/logos/pc?ver=<?php echo G5_SERVER_TIME ?>" alt="<?php echo $config['cf_title']; ?>" id="logo_img"></a>
-                    <?php } else { ?>
-                        <a href="<?php echo G5_URL ?>"><img src="<?php echo G5_THEME_URL ?>/rb.img/logos/pc.png?ver=<?php echo G5_SERVER_TIME ?>" alt="<?php echo $config['cf_title']; ?>" id="logo_img"></a>
-                    <?php } ?>
+                    <?php
+                    $rb_logo_src = function_exists('rb_theme_logo_url')
+                        ? rb_theme_logo_url('pc')
+                        : (!empty($rb_builder['bu_logo_pc']) ? G5_DATA_URL.'/logos/pc' : G5_THEME_URL.'/rb.img/logos/pc.png');
+                    ?>
+                    <a href="<?php echo G5_URL ?>"><img src="<?php echo $rb_logo_src; ?>?ver=<?php echo G5_SERVER_TIME ?>" alt="<?php echo $config['cf_title']; ?>" id="logo_img"></a>
 
 
                  <li class="rb_reg_ok_text font-B">인증메일 변경</li>

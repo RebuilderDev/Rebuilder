@@ -143,125 +143,48 @@ $pg_anchor = '<ul class="anchor">
         <h2 class="h2_frm">로고설정</h2>
         <?php echo $pg_anchor ?>
 
+        <?php
+        $logo_theme = isset($config['cf_theme']) ? $config['cf_theme'] : '';
+        $logo_slots = array('pc'=>'PC', 'pc_w'=>'PC (화이트)', 'mo'=>'Mobile', 'mo_w'=>'Mobile (화이트)');
+        ?>
+        <input type="hidden" name="rb_logo_theme" value="<?php echo get_text($logo_theme); ?>">
+        <div class="local_desc01 local_desc">
+            <?php if (rb_theme_logo_dir($logo_theme) !== '') { ?>
+                <p>현재 적용된 <strong><?php echo get_text($logo_theme); ?></strong> 테마에만 로고가 저장됩니다.
+                각 항목은 직접 등록한 로고, 테마 내보내기에 포함된 전용 로고, 공용 로고, 테마 기본 로고 순으로 표시됩니다.</p>
+            <?php } else { ?>
+                <p>테마를 적용한 후 로고를 등록해 주세요.</p>
+            <?php } ?>
+        </div>
         <div class="tbl_frm01 tbl_wrap">
             <table>
-                <colgroup>
-                    <col class="grid_4">
-                    <col>
-                    <col class="grid_4">
-                    <col>
-                </colgroup>
+                <colgroup><col class="grid_4"><col></colgroup>
                 <tbody>
+                    <?php foreach ($logo_slots as $slot => $label) {
+                        $field = 'bu_logo_'.$slot;
+                        $logo = rb_theme_logo_info($logo_theme, $slot);
+                    ?>
                     <tr>
-                        <th scope="row">로고 PC</th>
+                        <th scope="row"><label for="<?php echo $field; ?>">로고 <?php echo $label; ?></label></th>
                         <td>
-                            <?php echo help('PC 버전 로고이미지를 등록하세요.') ?>
-                            <input type="file" name="bu_logo_pc">
-                            <?php
-                            $lp_str = "";
-                            $lpimg = G5_DATA_PATH."/logos/pc";
-                            if (file_exists($lpimg)) {
-                                $size = @getimagesize($lpimg);
-                                if($size[0] && $size[0] > 400)
-                                    $width = 400;
-                                else
-                                    $width = $size[0];
-
-                                echo '<input type="checkbox" name="bu_logo_pc_del" value="1" id="bu_logo_pc_del"> <label for="bu_logo_pc_del">삭제</label>';
-                                $lpimg_str = '<img src="'.G5_DATA_URL.'/logos/pc?ver='.G5_SERVER_TIME.'" width="'.$width.'">';
-                            }
-                            if (isset($lpimg_str) && $lpimg_str) {
-                                echo '<br><span style="margin-top:20px; background-color:#f1f1f1; padding:10px 20px 10px 20px; display:inline-block; box-sizing:border-box;">';
-                                echo $lpimg_str;
-                                echo '</span>';
-                            }
-                            ?>
+                            <?php if (substr($slot, -2) === '_w') echo help('어두운 배경에서 사용할 화이트 로고를 등록하세요.'); ?>
+                            <input type="file" name="<?php echo $field; ?>" id="<?php echo $field; ?>"<?php if (rb_theme_logo_dir($logo_theme) === '') echo ' disabled'; ?>>
+                            <?php if ($logo) { ?>
+                                <?php if ($logo['source'] === 'local') { ?>
+                                    <input type="checkbox" name="<?php echo $field; ?>_del" value="1" id="<?php echo $field; ?>_del">
+                                    <label for="<?php echo $field; ?>_del">현재 테마 로고 삭제</label>
+                                <?php } elseif ($logo['source'] === 'package') { ?>
+                                    <span>테마 패키지 로고 사용 중</span>
+                                <?php } else { ?>
+                                    <span>공용 로고 사용 중</span>
+                                <?php } ?>
+                                <br><span style="margin-top:20px; background-color:#f1f1f1; padding:10px 20px; display:inline-block; box-sizing:border-box;">
+                                    <img src="<?php echo get_text($logo['url']); ?>?ver=<?php echo G5_SERVER_TIME; ?>" style="max-width:400px;" alt="<?php echo $label; ?> 로고">
+                                </span>
+                            <?php } ?>
                         </td>
                     </tr>
-
-                    <tr>
-                        <th scope="row">로고 PC (화이트)</th>
-                        <td>
-                            <?php echo help('PC 버전 로고이미지(화이트)를 등록하세요.<br>어두운 백그라운드가 사용될 때 변경 됩니다.') ?>
-                            <input type="file" name="bu_logo_pc_w">
-                            <?php
-                            $lpw_str = "";
-                            $lpwimg = G5_DATA_PATH."/logos/pc_w";
-                            if (file_exists($lpwimg)) {
-                                $size = @getimagesize($lpwimg);
-                                if($size[0] && $size[0] > 400)
-                                    $width = 400;
-                                else
-                                    $width = $size[0];
-
-                                echo '<input type="checkbox" name="bu_logo_pc_w_del" value="1" id="bu_logo_pc_w_del"> <label for="bu_logo_pc_w_del">삭제</label>';
-                                $lpwimg_str = '<img src="'.G5_DATA_URL.'/logos/pc_w?ver='.G5_SERVER_TIME.'" width="'.$width.'">';
-                            }
-                            if (isset($lpwimg_str) && $lpwimg_str) {
-                                echo '<br><span style="margin-top:20px; background-color:#f1f1f1; padding:10px 20px 10px 20px; display:inline-block; box-sizing:border-box;">';
-                                echo $lpwimg_str;
-                                echo '</span>';
-                            }
-                            ?>
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th scope="row">로고 Mobile</th>
-                        <td>
-                            <?php echo help('Mobile 버전 로고이미지를 등록하세요.') ?>
-                            <input type="file" name="bu_logo_mo">
-                            <?php
-                            $lm_str = "";
-                            $lmimg = G5_DATA_PATH."/logos/mo";
-                            if (file_exists($lmimg)) {
-                                $size = @getimagesize($lmimg);
-                                if($size[0] && $size[0] > 400)
-                                    $width = 400;
-                                else
-                                    $width = $size[0];
-
-                                echo '<input type="checkbox" name="bu_logo_mo_del" value="1" id="bu_logo_mo_del"> <label for="bu_logo_mo_del">삭제</label>';
-                                $lmimg_str = '<img src="'.G5_DATA_URL.'/logos/mo?ver='.G5_SERVER_TIME.'" width="'.$width.'">';
-                            }
-                            if (isset($lmimg_str) && $lmimg_str) {
-                                echo '<br><span style="margin-top:20px; background-color:#f1f1f1; padding:10px 20px 10px 20px; display:inline-block; box-sizing:border-box;">';
-                                echo $lmimg_str;
-                                echo '</span>';
-                            }
-                            ?>
-                        </td>
-                    </tr>
-
-
-                    <tr>
-                        <th scope="row">로고 Mobile (화이트)</th>
-                        <td>
-                            <?php echo help('Mobile 버전 로고이미지(화이트)를 등록하세요.<br>어두운 백그라운드가 사용될 때 변경 됩니다.') ?>
-                            <input type="file" name="bu_logo_mo_w">
-                            <?php
-                            $lmw_str = "";
-                            $lmwimg = G5_DATA_PATH."/logos/mo_w";
-                            if (file_exists($lmwimg)) {
-                                $size = @getimagesize($lmwimg);
-                                if($size[0] && $size[0] > 400)
-                                    $width = 400;
-                                else
-                                    $width = $size[0];
-
-                                echo '<input type="checkbox" name="bu_logo_mo_w_del" value="1" id="bu_logo_mo_w_del"> <label for="bu_logo_mo_w_del">삭제</label>';
-                                $lmwimg_str = '<img src="'.G5_DATA_URL.'/logos/mo_w?ver='.G5_SERVER_TIME.'" width="'.$width.'">';
-                            }
-                            if (isset($lmwimg_str) && $lmwimg_str) {
-                                echo '<br><span style="margin-top:20px; background-color:#f1f1f1; padding:10px 20px 10px 20px; display:inline-block; box-sizing:border-box;">';
-                                echo $lmwimg_str;
-                                echo '</span>';
-                            }
-                            ?>
-                        </td>
-                    </tr>
-
-
+                    <?php } ?>
                 </tbody>
             </table>
         </div>

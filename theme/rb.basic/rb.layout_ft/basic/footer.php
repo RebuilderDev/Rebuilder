@@ -44,11 +44,12 @@ $rb_footer_console_link = rb_console_footer_link_enabled($rb_footer_console_conf
                 <ul class="footer_copy_ul1">
                     <li class="footer_copy_ul1_li1">
 
-                        <?php if (!empty($rb_builder['bu_logo_pc_w'])) { ?>
-                            <a href="#"><img src="<?php echo G5_URL ?>/data/logos/pc_w?ver=<?php echo G5_SERVER_TIME ?>"></a>
-                        <?php } else { ?>
-                            <a href="#"><img src="<?php echo G5_THEME_URL ?>/rb.img/logos/pc_w.png?ver=<?php echo G5_SERVER_TIME ?>"></a>
-                        <?php } ?>
+                        <?php
+                        $rb_logo_src = function_exists('rb_theme_logo_url')
+                            ? rb_theme_logo_url('pc_w')
+                            : (!empty($rb_builder['bu_logo_pc_w']) ? G5_DATA_URL.'/logos/pc_w' : G5_THEME_URL.'/rb.img/logos/pc_w.png');
+                        ?>
+                        <a href="#"><img src="<?php echo $rb_logo_src; ?>?ver=<?php echo G5_SERVER_TIME ?>"></a>
 
                         <div class="mobile">
                             <?php if ($rb_footer_console_link) { ?><a class="font-B" href="<?php echo G5_URL; ?>/rb/business.php" target="_blank" rel="noopener noreferrer"><?php echo rb_console_h($rb_footer_console_config['bc_name']); ?></a><?php } ?>

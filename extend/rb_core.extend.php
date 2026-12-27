@@ -88,19 +88,8 @@ function rb_header_apply_background($is_shop)
 if (!function_exists('rb_header_logo_url')) {
     function rb_header_logo_url($device, $use_white)
     {
-        global $rb_builder;
-
         $device = $device === 'mo' ? 'mo' : 'pc';
-        $logo_name = $device . ($use_white ? '_w' : '');
-        $normal_key = 'bu_logo_' . $device;
-        $white_key = $normal_key . '_w';
-        $has_logo_pair = !empty($rb_builder[$normal_key]) && !empty($rb_builder[$white_key]);
-
-        if ($has_logo_pair && is_file(G5_DATA_PATH . '/logos/' . $logo_name)) {
-            return G5_DATA_URL . '/logos/' . $logo_name;
-        }
-
-        return G5_THEME_URL . '/rb.img/logos/' . $logo_name . '.png';
+        return rb_theme_logo_url($device . ($use_white ? '_w' : ''));
     }
 }
 

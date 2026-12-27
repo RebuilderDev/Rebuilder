@@ -30,6 +30,49 @@ function rb_tp_state($theme,$refresh=false)
     return $cache[$theme];
 }
 
+// 공용 로고와 테마별 업로드를 분리한다. 경로는 서버에서 확인한 테마명으로만 만든다.
+function rb_theme_logo_dir($theme)
+{
+    if (!is_string($theme) || !rb_tp_path($theme) || strpos($theme, '/') !== false) return '';
+    return 'logos/themes/'.$theme;
+}
+
+function rb_theme_logo_info($theme, $slot)
+{
+    if (!in_array($slot, array('pc','pc_w','mo','mo_w'), true)) return false;
+    $dir = rb_theme_logo_dir($theme);
+    if ($dir !== '') {
+        $file = G5_DATA_PATH.'/'.$dir.'/'.$slot;
+        if (is_file($file) && rb_tp_under($file, G5_DATA_PATH)) {
+            $url = G5_DATA_URL.'/logos/themes/'.rawurlencode($theme).'/'.$slot;
+            return array('path'=>$file, 'url'=>$url, 'source'=>'local');
+        }
+
+        // 내보낸 테마에서 직접 등록한 항목만 공용 로고보다 우선한다.
+        $state = rb_tp_state($theme);
+        $ext = $state['builder_display']['theme_logos'][$slot] ?? '';
+        if (in_array($ext, array('png','jpg','gif','bmp','webp'), true)) {
+            $rel = '/theme/'.$theme.'/rb.img/logos/'.$slot.'.'.$ext;
+            if (is_file(G5_PATH.$rel) && rb_tp_under(G5_PATH.$rel, G5_PATH.'/theme/'.$theme)) {
+                return array('path'=>G5_PATH.$rel, 'url'=>G5_URL.$rel, 'source'=>'package');
+            }
+        }
+    }
+    $file = G5_DATA_PATH.'/logos/'.$slot;
+    if (is_file($file) && rb_tp_under($file, G5_DATA_PATH)) {
+        return array('path'=>$file, 'url'=>G5_DATA_URL.'/logos/'.$slot, 'source'=>'shared');
+    }
+    return false;
+}
+
+function rb_theme_logo_url($slot)
+{
+    global $config;
+    $logo = rb_theme_logo_info(isset($config['cf_theme']) ? $config['cf_theme'] : '', $slot);
+    if ($logo) return $logo['url'];
+    return G5_THEME_URL.'/rb.img/logos/'.$slot.'.png';
+}
+
 function rb_tp_theme_has_settings($theme)
 {
     if(!rb_tp_slug($theme)) throw new RuntimeException('테마 폴더명을 확인해 주세요.');
@@ -929,12 +972,20 @@ function rb_tp_export_archive($theme, $name, $zipfile, $identity, $delivery)
     foreach(array('bu_mobile_menu_position','bu_mobile_menu_icon','bu_mobile_menu_icon_svg') as $key)
         if(isset($rb_builder[$key])) $display[$key]=$rb_builder[$key];
     if(isset($installed['builder_display'])) $display=array_merge($display,$installed['builder_display']);
-    foreach(array('pc','mo') as $device) if(!$installed && !empty($rb_builder['bu_logo_'.$device]) && !empty($rb_builder['bu_logo_'.$device.'_w'])) {
-        foreach(array('','_w') as $suffix) {
-            $file=G5_DATA_PATH.'/logos/'.$device.$suffix;
-            if(!is_file($file)) throw new RuntimeException('설정된 로고 파일이 없습니다: '.$device.$suffix);
-            $files['theme/rb.img/logos/'.$device.$suffix.'.png']=$file;
+    // 현재 화면의 테마와 내보내는 테마가 다를 수 있으므로 대상 테마에서만 조회한다.
+    unset($display['theme_logos']);
+    foreach (array('pc','pc_w','mo','mo_w') as $slot) {
+        $logo = rb_theme_logo_info($theme, $slot);
+        if (!$logo || ($installed && $logo['source'] === 'shared')) continue;
+        $ext = rb_tp_banner_image_extension($logo['path']);
+        if ($ext === 'bin') continue;
+        if ($logo['source'] !== 'shared') {
+            $display['theme_logos'][$slot] = $ext;
+        } else {
+            // 기존 공용 로고는 이전 패키지와 동일하게 기본 이미지로만 포함한다.
+            $ext = 'png';
         }
+        $files['theme/rb.img/logos/'.$slot.'.'.$ext] = $logo['path'];
     }
     $aos=array('general'=>is_array($rb_aos)?$rb_aos:array(),'market'=>is_array($rb_aos_shop)?$rb_aos_shop:array());
     if(isset($installed['aos'])) $aos=$installed['aos'];

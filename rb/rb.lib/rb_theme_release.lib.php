@@ -273,6 +273,8 @@ function rb_tp_update_files($folder,$registerLegacy=false,$expectedAction=null)
             if(is_file($dest) && hash_equals($hash,hash_file('sha256',$dest))) { if(is_resource($stream)) fclose($stream); continue; }
             rb_tp_replace_file($dest,$stream,$hash);
         }
+        // 패키지의 로고 목록만 갱신하고 사이트에서 별도로 올린 로고는 유지한다.
+        $state['builder_display']['theme_logos'] = $m['builder_display']['theme_logos'] ?? array();
         if(isset($m['identity'])) $state['identity']=$m['identity'];
         $state['installed_theme']=$folder;
         $state['package_manifest_sha256']=$m['_received_manifest_sha256'];
