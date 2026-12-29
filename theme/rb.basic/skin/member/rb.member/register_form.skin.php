@@ -659,6 +659,9 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
                                 <?php ob_start(); ?>
                                     수집·이용에 동의한 개인정보를 이용하여 이메일/SMS/ 등으로 오전 8시~오후 9시에 광고성 정보를 전송할 수 있습니다.<br>
                                     동의는 언제든지 마이페이지에서 철회할 수 있습니다.
+                                    <?php if (function_exists('g5_sms_is_api_provider') && function_exists('g5_sms_provider_name') && g5_sms_is_api_provider()) { ?>
+                                    <br>광고성 문자 발송 업무는 <?php echo get_text(g5_sms_provider_name()); ?>에 위탁합니다(위탁 항목: 이름, 휴대폰 번호).
+                                    <?php } ?>
                                 <?php $rb_consent_dialogs['promotion'] = array(
                                     'title' => '광고성 정보 수신 동의',
                                     'check' => '#reg_mb_promotion_agree',
@@ -666,6 +669,7 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
                                     'body' => ob_get_clean(),
                                 ); ?>
 
+                                <?php if (!function_exists('g5_sms_is_api_provider')) { ?>
                                 <!-- (선택) 개인정보 제3자 제공 동의 -->
                                 <!-- SMS 사용시에만 -->
                                 <?php
@@ -706,6 +710,7 @@ $rb_notification_parent_checked = $rb_notification_site_checked;
                                     'check' => '#reg_mb_thirdparty_agree',
                                     'body' => ob_get_clean(),
                                 ); ?>
+                                <?php } ?>
                                 <?php } ?>
 
                         </div>

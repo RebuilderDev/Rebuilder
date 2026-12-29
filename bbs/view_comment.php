@@ -57,9 +57,9 @@ for ($i=0; $row=sql_fetch_array($result); $i++)
     $list[$i]['content'] = $list[$i]['content1']= '비밀글 입니다.';
     if (strpos($row['wr_option'], 'secret') === false ||
         $is_admin ||
-        ($pre_comment['mb_id']==$member['mb_id'] && $member['mb_id']) ||
-        ($write['mb_id']==$member['mb_id'] && $member['mb_id']) ||
-        ($row['mb_id']==$member['mb_id'] && $member['mb_id'])) {
+        ((string)$pre_comment['mb_id'] === (string)$member['mb_id'] && $member['mb_id']) ||
+        ((string)$write['mb_id'] === (string)$member['mb_id'] && $member['mb_id']) ||
+        ((string)$row['mb_id'] === (string)$member['mb_id'] && $member['mb_id'])) {
         $list[$i]['content1'] = $row['wr_content'];
         $list[$i]['content'] = conv_content($row['wr_content'], 0, 'wr_content');
         $list[$i]['content'] = search_font($stx, $list[$i]['content']);

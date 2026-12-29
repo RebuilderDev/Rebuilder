@@ -8,7 +8,7 @@ if($w == "c") { // 신규댓글 이면,
     //댓글의 댓글 작성시 쪽지
     if (strlen($tmp_comment_reply) > 0) {
         //원글 작성자가 코멘트 입력이나 수정시 패스
-        if ($reply_array['mb_id'] == $mb_id || !$reply_array['mb_id']) {
+        if ((string)$reply_array['mb_id'] === (string)$mb_id || !$reply_array['mb_id']) {
             // return 0;
         } else {
             if ($is_member){
@@ -24,7 +24,7 @@ if($w == "c") { // 신규댓글 이면,
 
     //게시물의 댓글 작성시 작성자에게 쪽지
     //원글 작성자가 코멘트 입력이나 수정시 또는 코멘트답변 입력시 패스
-    if ($wr['mb_id'] == $member['mb_id'] || $wr['mb_id'] == $reply_array['mb_id']) {
+    if ((string)$wr['mb_id'] === (string)$member['mb_id'] || (string)$wr['mb_id'] === (string)$reply_array['mb_id']) {
         // return 0;
     } else {
         if ($is_member){

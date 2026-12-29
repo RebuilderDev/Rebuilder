@@ -12,7 +12,7 @@ $rb_home_info = array(
 );
 if (!empty($config['cf_use_point'])) {
     $rb_home_point = number_format($mb['mb_point']).'P';
-    if ($member['mb_id'] == $mb['mb_id']) {
+    if ((string)$member['mb_id'] === (string)$mb['mb_id']) {
         $rb_home_point = '<a href="'.G5_BBS_URL.'/point.php" target="_blank" class="win_point">'.$rb_home_point.'</a>';
     }
     $rb_home_info[] = array('label' => '포인트', 'value' => $rb_home_point);
@@ -563,7 +563,7 @@ for ($i = 6; $i >= 0; $i--) {
 <?php // ========== 구독 탭 ========== ?>
 <?php
 if (isset($sb['sb_use']) && $sb['sb_use'] == 1) {
-    if ($mb['mb_id'] == $member['mb_id'] || $is_admin) {
+    if ((string)$mb['mb_id'] === (string)$member['mb_id'] || $is_admin) {
         include_once(G5_PATH . '/rb/rb.mod/subscribe/subscribe_table.skin.php');
     } elseif ($ca == 'fn' || $ca == 'fw') {
         alert('올바른 방법으로 이용해주세요.');

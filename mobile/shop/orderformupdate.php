@@ -1207,7 +1207,20 @@ if($config['cf_sms_use'] && ($default['de_sms_use2'] || $default['de_sms_use3'])
             $idx = 'de_sms_use'.($s + 2);
 
             if($default[$idx] && $recv_number) {
-                $sms_messages[] = array('recv' => $recv_number, 'send' => $send_number, 'cont' => $sms_content);
+                // 알림톡 템플릿 변수
+                $sms_options = array(
+                    'alimtalk_event' => ($s == 0 ? 'shop_order' : 'shop_order_admin'),
+                    'alimtalk_vars' => array(
+                        '이름' => $od_name,
+                        '보낸분' => $od_name,
+                        '받는분' => $od_b_name,
+                        '주문번호' => $od_id,
+                        '주문금액' => number_format($tot_ct_price + $od_send_cost + (int) $od_send_cost2),
+                        '회원아이디' => $member['mb_id'],
+                        '회사명' => $default['de_admin_company_name'],
+                    ),
+                );
+                $sms_messages[] = array('recv' => $recv_number, 'send' => $send_number, 'cont' => $sms_content, 'options' => $sms_options);
                 $sms_count++;
             }
         }
@@ -1219,7 +1232,17 @@ if($config['cf_sms_use'] && ($default['de_sms_use2'] || $default['de_sms_use3'])
             $recv_number = preg_replace("/[^0-9]/", "", $od_hp);
             $send_number = preg_replace("/[^0-9]/", "", $default['de_admin_company_tel']);
 
-            $sms_messages[] = array('recv' => $recv_number, 'send' => $send_number, 'cont' => $sms_content);
+            $sms_options = array(
+                'alimtalk_event' => 'shop_bank_account',
+                'alimtalk_vars' => array(
+                    '이름' => $od_name,
+                    '주문번호' => $od_id,
+                    '입금액' => number_format($od_misu),
+                    '계좌' => $od_bank_account,
+                    '회사명' => $default['de_admin_company_name'],
+                ),
+            );
+            $sms_messages[] = array('recv' => $recv_number, 'send' => $send_number, 'cont' => $sms_content, 'options' => $sms_options);
             $sms_count++;
         }
 
@@ -1229,7 +1252,12 @@ if($config['cf_sms_use'] && ($default['de_sms_use2'] || $default['de_sms_use3'])
         }
 
         // SMS 전송
-        if($sms_count > 0) {
+        if ($sms_count > 0 && rb_sms_provider_ready()) {
+            foreach ($sms_messages as $rb_sms_message) {
+                g5_sms_send($rb_sms_message['recv'], $rb_sms_message['send'], $rb_sms_message['cont'],
+                    isset($rb_sms_message['options']) ? $rb_sms_message['options'] : array());
+            }
+        } elseif ($sms_count > 0 && $config['cf_sms_use'] === 'icode') {
             if($config['cf_sms_type'] == 'LMS') {
                 include_once(G5_LIB_PATH.'/icode.lms.lib.php');
 

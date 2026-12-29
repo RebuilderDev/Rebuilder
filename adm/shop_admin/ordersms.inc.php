@@ -18,8 +18,13 @@ if ($config['cf_sms_use']) {
             $sms_contents = str_replace("{주문번호}", $od_id, $sms_contents);
             $sms_contents = str_replace("{회사명}", $default['de_admin_company_name'], $sms_contents);
 
-            if($receive_number)
-                $sms_messages[] = array('recv' => $receive_number, 'send' => $send_number, 'cont' => $sms_contents);
+            if($receive_number) {
+                $sms_options = array(
+                    'alimtalk_event' => 'shop_deposit',
+                    'alimtalk_vars' => array('이름' => $od_name, '입금액' => number_format($od_receipt_price), '주문번호' => $od_id, '회사명' => $default['de_admin_company_name']),
+                );
+                $sms_messages[] = array('recv' => $receive_number, 'send' => $send_number, 'cont' => $sms_contents, 'options' => $sms_options);
+            }
         }
     }
 
@@ -34,14 +39,24 @@ if ($config['cf_sms_use']) {
             $sms_contents = str_replace("{주문번호}", $od_id, $sms_contents);
             $sms_contents = str_replace("{회사명}", $default['de_admin_company_name'], $sms_contents);
 
-            if($receive_number)
-                $sms_messages[] = array('recv' => $receive_number, 'send' => $send_number, 'cont' => $sms_contents);
+            if($receive_number) {
+                $sms_options = array(
+                    'alimtalk_event' => 'shop_delivery',
+                    'alimtalk_vars' => array('이름' => $od_name, '택배회사' => $od_delivery_company, '운송장번호' => $od_invoice, '주문번호' => $od_id, '회사명' => $default['de_admin_company_name']),
+                );
+                $sms_messages[] = array('recv' => $receive_number, 'send' => $send_number, 'cont' => $sms_contents, 'options' => $sms_options);
+            }
         }
     }
 
     $sms_count = count($sms_messages);
 
-    if($sms_count > 0) {
+    if ($sms_count > 0 && rb_sms_provider_ready()) {
+        foreach ($sms_messages as $rb_sms_message) {
+            g5_sms_send($rb_sms_message['recv'], $rb_sms_message['send'], $rb_sms_message['cont'],
+                isset($rb_sms_message['options']) ? $rb_sms_message['options'] : array());
+        }
+    } elseif ($sms_count > 0 && $config['cf_sms_use'] === 'icode') {
         if($config['cf_sms_type'] == 'LMS') {
             include_once(G5_LIB_PATH.'/icode.lms.lib.php');
 

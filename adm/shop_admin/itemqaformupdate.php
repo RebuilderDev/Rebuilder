@@ -28,12 +28,17 @@ if ($w == "u")
         $row = sql_fetch($sql);
 
         // SMS 알림
-        if($config['cf_sms_use'] == 'icode' && $row['iq_hp']) {
+        if ($row['iq_hp'] && !empty($config['cf_sms_use'])) {
             $sms_content = get_text($row['it_name']).' 상품문의에 답변이 등록되었습니다.';
             $send_number = preg_replace('/[^0-9]/', '', $default['de_admin_company_tel']);
             $recv_number = preg_replace('/[^0-9]/', '', $row['iq_hp']);
 
-            if($recv_number) {
+            if ($recv_number && rb_sms_provider_ready()) {
+                g5_sms_send($recv_number, $send_number, stripslashes($sms_content), array(
+                    'alimtalk_event' => 'shop_item_qa_answer',
+                    'alimtalk_vars' => array('상품명' => get_text($row['it_name']), '회사명' => $default['de_admin_company_name']),
+                ));
+            } elseif ($recv_number && $config['cf_sms_use'] === 'icode') {
                 if($config['cf_sms_type'] == 'LMS') {
                     include_once(G5_LIB_PATH.'/icode.lms.lib.php');
 

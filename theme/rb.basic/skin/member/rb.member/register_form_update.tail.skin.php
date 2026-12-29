@@ -71,7 +71,7 @@ $sms_contents = str_replace("{회원아이디}", $mb_id, $sms_contents);
 $sms_contents = str_replace("{회사명}", isset($default['de_admin_company_name']) ? $default['de_admin_company_name'] : '', $sms_contents);
 
 // 핸드폰번호에서 숫자만 취한다
-$receive_number = preg_replace("/[^0-9]/", "", $mb_hp);  // 수신자번호 (회원님의 핸드폰번호)
+$receive_number = preg_replace("/[^0-9]/", "", isset($mb_hp) ? $mb_hp : '');  // 수신자번호 (회원님의 핸드폰번호)
 $send_number = preg_replace("/[^0-9]/", "", isset($default['de_admin_company_tel']) ? $default['de_admin_company_tel'] : ''); // 발신자번호
 
 $rb_de_sms_use1 = !empty($default['de_sms_use1']);
@@ -79,7 +79,19 @@ $rb_de_admin_company_name = isset($default['de_admin_company_name']) ? $default[
 
 if ($w == "" && $rb_de_sms_use1 && $receive_number)
 {
-	if ($config['cf_sms_use'] == 'icode')
+    // 테마만 업데이트한 경우에도 그누보드의 문자 업체 설정을 사용한다.
+    if (function_exists('g5_sms_is_api_provider') && g5_sms_is_api_provider()) {
+        if (!function_exists('g5_sms_send') && is_file(G5_LIB_PATH.'/sms.lib.php')) {
+            include_once G5_LIB_PATH.'/sms.lib.php';
+        }
+        if (function_exists('g5_sms_send')) {
+            g5_sms_send($receive_number, $send_number, stripslashes($sms_contents), array(
+                'alimtalk_event' => 'member_register',
+                'alimtalk_vars' => array('이름' => $mb_name, '회원아이디' => $mb_id,
+                    '회사명' => isset($default['de_admin_company_name']) ? $default['de_admin_company_name'] : ''),
+            ));
+        }
+    } elseif (isset($config['cf_sms_use']) && $config['cf_sms_use'] === 'icode')
 	{
 		if($config['cf_sms_type'] == 'LMS') {
             include_once(G5_LIB_PATH.'/icode.lms.lib.php');

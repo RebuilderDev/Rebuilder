@@ -244,7 +244,11 @@ if ($config['cf_cert_use'] && ($config['cf_cert_simple'] || $rb_cert_ipin || $rb
 	            	<span></span>
 	            	<b class="sound_only">SMS 수신여부</b>
 	            </label>
-	            <span class="chk_li">휴대폰 문자메세지를 받겠습니다.</span>
+	            <span class="chk_li">휴대폰 문자메세지를 받겠습니다.
+                    <?php if (function_exists('g5_sms_is_api_provider') && function_exists('g5_sms_provider_name') && g5_sms_is_api_provider()) { ?>
+                    <br>광고성 문자 발송 업무는 <?php echo get_text(g5_sms_provider_name()); ?>에 위탁합니다(위탁 항목: 이름, 휴대폰 번호).
+                    <?php } ?>
+                </span>
 	        </li>
 	        <?php } ?>
 

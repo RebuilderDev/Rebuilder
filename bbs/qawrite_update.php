@@ -119,7 +119,7 @@ if($w == 'u' || $w == 'a' || $w == 'r') {
             if($write['qa_type'] == 0 && $write['qa_status'] == 1)
                 alert('답변이 등록된 문의글은 수정할 수 없습니다.');
 
-            if($write['mb_id'] != $member['mb_id'])
+            if((string)$write['mb_id'] !== (string)$member['mb_id'])
                 alert('게시글을 수정할 권한이 없습니다.\\n\\n올바른 방법으로 이용해 주십시오.', G5_URL);
         }
     }
@@ -357,7 +357,21 @@ if($w == '' || $w == 'a' || $w == 'r') {
 run_event('qawrite_update', $qa_id, $write, $w, $qaconfig, ($w === 'a') ? $answer_id : null);
 
 // SMS 알림
-if($config['cf_sms_use'] == 'icode' && $qaconfig['qa_use_sms']) {
+if ($qaconfig['qa_use_sms'] && rb_sms_provider_ready()) {
+    $send_number = preg_replace('/[^0-9]/', '', $qaconfig['qa_send_number']);
+    $rb_qa_vars = array('사이트명' => $config['cf_title'], '게시판명' => $qaconfig['qa_title']);
+    if ($w == 'a' && $write['qa_sms_recv'] && trim($write['qa_hp'])) {
+        $sms_content = $config['cf_title'].' '.$qaconfig['qa_title'].'에 답변이 등록되었습니다.';
+        g5_sms_send($write['qa_hp'], $send_number, $sms_content, array(
+            'alimtalk_event' => 'qa_answer', 'alimtalk_vars' => $rb_qa_vars,
+        ));
+    } elseif (($w == '' || $w == 'r') && trim($qaconfig['qa_admin_hp'])) {
+        $sms_content = $config['cf_title'].' '.$qaconfig['qa_title'].'에 문의글이 등록되었습니다.';
+        g5_sms_send($qaconfig['qa_admin_hp'], $send_number, $sms_content, array(
+            'alimtalk_event' => 'qa_question', 'alimtalk_vars' => $rb_qa_vars,
+        ));
+    }
+} elseif ($config['cf_sms_use'] === 'icode' && $qaconfig['qa_use_sms']) {
     if($config['cf_sms_type'] == 'LMS') {
         include_once(G5_LIB_PATH.'/icode.lms.lib.php');
 

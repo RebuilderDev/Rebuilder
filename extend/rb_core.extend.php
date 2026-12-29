@@ -929,6 +929,18 @@ function prism_html_purifier_result($str){
     return $content;
 }
 
+// 5.6.70부터 등록된 문자 업체를 사용한다. 구 코어는 기존 아이코드 발송을 유지한다.
+function rb_sms_provider_ready()
+{
+    if (!function_exists('g5_sms_is_api_provider') || !g5_sms_is_api_provider()) {
+        return false;
+    }
+    if (!function_exists('g5_sms_send') && is_file(G5_LIB_PATH.'/sms.lib.php')) {
+        include_once G5_LIB_PATH.'/sms.lib.php';
+    }
+    return function_exists('g5_sms_send');
+}
+
 // 문자 발송 함수 @SIR 플래토님 코드사용 출처 : https://sir.kr/g5_tip/8262
 function smsSend($sHp, $rHp, $msg) {
     global $g5, $config;
@@ -936,6 +948,14 @@ function smsSend($sHp, $rHp, $msg) {
     try {
         $send_hp = str_replace("-","",$sHp); // - 제거
         $recv_hp = str_replace("-","",$rHp); // - 제거
+        if (rb_sms_provider_ready()) {
+            $result = g5_sms_send($recv_hp, $send_hp, stripslashes($msg));
+            return !empty($result['success']);
+        }
+        if (empty($config['cf_sms_use']) || $config['cf_sms_use'] !== 'icode') {
+            return false;
+        }
+        include_once G5_LIB_PATH.'/icode.sms.lib.php';
         $SMS = new SMS; // SMS 객체 생성
         $SMS->SMS_con($config['cf_icode_server_ip'], $config['cf_icode_id'], $config['cf_icode_pw'], $config['cf_icode_server_port']);
         $SMS->Add($recv_hp, $send_hp, $config['cf_icode_id'], iconv("utf-8", "euc-kr", stripslashes($msg)), "");

@@ -174,7 +174,7 @@ function rb_tp_runtime_reference($path)
         'rb_memo.extend.php','rb_notification_admin.extend.php','rb_notification.extend.php','rb_shop.extend.php',
         'rb_theme_package.extend.php','rb_theme.extend.php','default.config.php','g5_54version_update.extend.php',
         'shop.extend.php','sms5.extend.php','social_login.extend.php','smarteditor_upload_extend.php','version.extend.php'),true)) return true;
-    return (bool)preg_match('~\Alib/(?:common|latest|outlogin|poll|visit|connect|popular|thumbnail|mailer|captcha|member|register|search|content|editor|shop|shop\.data|shop\.extra|uri|hook|json|naver_syndi|icode\.sms|icode\.lms|sms|syndication)\.lib\.php\z~i',$path);
+    return (bool)preg_match('~\Alib/(?:common|latest|outlogin|poll|visit|connect|popular|thumbnail|mailer|captcha|member|register|search|content|editor|shop|shop\.data|shop\.extra|uri|hook|json|naver_syndi|icode\.sms|icode\.lms|sms|icode|aligo|bizppurio|solapi|syndication)\.lib\.php\z~i',$path);
 }
 function rb_tp_php_name_token($token)
 {
