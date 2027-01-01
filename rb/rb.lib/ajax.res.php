@@ -18,6 +18,11 @@ function run_q($sql)
 }
 function esc($s){ return sql_escape_string($s); } // 그누보드 기본 이스케이프
 function to_int($v){ return (int)$v; }
+
+// 이전 편집 화면에서 보낸 서브사이드 하위 경로도 숨겨지지 않도록 최상위에 저장한다.
+function rb_module_save_layout($layout) {
+    return preg_match('/^rb_sidemenu(?:-[0-9]+)+$/D', $layout) ? 'rb_sidemenu' : $layout;
+}
 function rb_ensure_module_section_columns($table){
     $res_key = sql_query("SHOW COLUMNS FROM {$table} LIKE 'md_sec_key'", false);
     if (!$res_key || sql_num_rows($res_key) == 0) {
@@ -145,7 +150,7 @@ if ($mod_type === "mod_sync_state") {
         $normalized[] = array(
             'id' => $md_id,
             'order_id' => $order_id,
-            'layout' => esc($layout_raw),
+            'layout' => esc(rb_module_save_layout($layout_raw)),
             'sec_key' => isset($mod['sec_key']) ? esc($mod['sec_key']) : '',
             'sec_uid' => isset($mod['sec_uid']) ? esc($mod['sec_uid']) : ''
         );
@@ -393,7 +398,7 @@ if ($mod_type === "mod_move_to_layout") {
         if ($layout === '' || !count($ids)) continue;
 
         $in = implode(',', $ids);
-        run_q("UPDATE {$table} SET md_layout = '".esc($layout)."' WHERE md_id IN ({$in})");
+        run_q("UPDATE {$table} SET md_layout = '".esc(rb_module_save_layout($layout))."' WHERE md_id IN ({$in})");
     }
 
     rb_layout_cache_delete_all((bool) $is_shop);

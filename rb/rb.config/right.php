@@ -3025,10 +3025,37 @@ foreach ($rb_side_panels as $rb_side_panel) {
             });
         }
 
+        var sidebarRoot = '.flex_box[data-layout="rb_sidemenu"]';
+
+        // 이전에 숨겨진 하위 모듈은 편집할 때 부모 바로 뒤로 꺼낸다. 저장은 기존 순서 저장 버튼에서만 한다.
+        function restoreSidebarModules() {
+            $(sidebarRoot).each(function() {
+                var $root = $(this);
+                var changed = false;
+                $root.children('.rb_layout_box').each(function() {
+                    var $nested = $(this).children('.flex_box_inner').find('.rb_layout_box');
+                    if (!$nested.length) return;
+                    $(this).after($nested);
+                    $nested.each(function() { normalizeModuleAttrs($(this)); });
+                    changed = true;
+                });
+                if (changed) {
+                    syncModuleOrder($root);
+                    $('#saveOrderButton').show();
+                }
+            });
+        }
+
         function isValidModuleTarget($item, $targetFlex) {
             if (!$item || !$item.length || !$targetFlex || !$targetFlex.length) return false;
             if (!$targetFlex.hasClass('flex_box')) return false;
             if ($item[0] === $targetFlex[0] || $.contains($item[0], $targetFlex[0])) return false;
+
+            // 서브사이드는 내부 칸이 숨겨져 있어 중첩 드롭과 자식이 있는 모듈의 진입을 막는다.
+            if ($targetFlex.closest(sidebarRoot).length &&
+                ($targetFlex.hasClass('flex_box_inner') || $item.children('.flex_box_inner').children('.rb_layout_box').length)) {
+                return false;
+            }
 
             if ($targetFlex.hasClass('flex_box_inner')) {
                 var $owner = $targetFlex.parent('.rb_layout_box');
@@ -3197,6 +3224,7 @@ foreach ($rb_side_panels as $rb_side_panel) {
         }
         // 모듈이동
         $(function() {
+            restoreSidebarModules();
             $(".flex_box").each(function() {
                 var $flexBox = $(this);
                 // 기존 sortable 파괴
@@ -3336,7 +3364,7 @@ foreach ($rb_side_panels as $rb_side_panel) {
                     dropOnEmpty: true,
                     refreshPositions: true,
                     containment: "document",
-                    connectWith: ".flex_box",
+                    connectWith: ".flex_box:not(" + sidebarRoot + " .flex_box_inner)",
                     cancel: '.rb-resize-s, .rb-resize-s-reset, .admin_set_btn',
 
                     start: function(event, ui) {
