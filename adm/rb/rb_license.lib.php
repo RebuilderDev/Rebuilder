@@ -587,6 +587,57 @@ function rb_license_handle_remote_auth_failure($response)
     return '';
 }
 
+function rb_service_version_valid($version)
+{
+    return is_string($version) && preg_match('/^[0-9]{1,9}(?:\.[0-9]{1,9}){1,7}$/D', $version);
+}
+
+// 인증 응답 전체를 저장하지 않고, 버전관리에 사용하는 키와 배포 버전만 보관합니다.
+function rb_service_version_map($versions)
+{
+    $result = array();
+    if (!is_array($versions)) return $result;
+    foreach ($versions as $key => $version) {
+        if (preg_match('/^[A-Za-z0-9_]{1,80}$/D', $key) && rb_service_version_valid($version)) {
+            $result[$key] = $version;
+        }
+    }
+    return $result;
+}
+
+function rb_service_versions_cache_write($versions)
+{
+    if (!defined('G5_DATA_PATH') || !function_exists('file_put_contents')
+        || !function_exists('rename') || !function_exists('unlink')) return;
+    $versions = rb_service_version_map($versions);
+    if (!$versions) return;
+    $json = json_encode($versions);
+    if ($json === false || strlen($json) > 65536) return;
+
+    // 파일을 완성한 뒤 교체해 갱신에 실패해도 이전 목록을 유지합니다.
+    $path = G5_DATA_PATH.'/cache/rb_service_versions.json';
+    $temp = $path.'.'.uniqid('', true).'.tmp';
+    try {
+        if (@file_put_contents($temp, $json, LOCK_EX) === strlen($json) && @rename($temp, $path)) return;
+    } finally {
+        if (is_file($temp)) @unlink($temp);
+    }
+}
+
+function rb_service_versions_cache_read()
+{
+    if (!defined('G5_DATA_PATH') || !function_exists('file_get_contents')) return array();
+    $path = G5_DATA_PATH.'/cache/rb_service_versions.json';
+    try {
+        if (!is_file($path)) return array();
+        $json = @file_get_contents($path, false, null, 0, 65537);
+    } catch (Throwable $error) {
+        return array();
+    }
+    if ($json === false || strlen($json) > 65536) return array();
+    return rb_service_version_map(json_decode($json, true, 4));
+}
+
 function rb_license_check_remote()
 {
     $client = rb_license_client_get();
@@ -598,6 +649,13 @@ function rb_license_check_remote()
     if (!empty($response['success'])) {
         if (!rb_license_save_status($response['data'], false)) {
             return array('success' => false, 'message' => rb_license_db_failure_message('설치 인증상태 저장 실패'));
+        }
+        if (isset($response['data']['service_versions'])) {
+            try {
+                rb_service_versions_cache_write($response['data']['service_versions']);
+            } catch (Throwable $error) {
+                // 버전 목록을 저장하지 못하더라도 설치 인증과 DB 업데이트는 계속 진행합니다.
+            }
         }
     } else {
         $failure_state = rb_license_handle_remote_auth_failure($response);

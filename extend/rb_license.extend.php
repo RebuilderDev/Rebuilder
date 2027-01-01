@@ -9,6 +9,21 @@ if (!defined('G5_IS_ADMIN') || !G5_IS_ADMIN || $is_admin !== 'super') {
 
 include_once(G5_ADMIN_PATH.'/rb/rb_license.lib.php');
 
+// 버전관리로 바로 진입해도 본문과 하단 인증 안내가 같은 확인 결과를 사용합니다.
+function rb_license_admin_check_once($client = null)
+{
+    global $is_admin;
+    static $result = null;
+    if ($is_admin !== 'super') return null;
+    if ($result !== null || (int) get_session('ss_rb_license_remote_checked_once')) return $result;
+    if ($client === null) $client = rb_license_client_get();
+    if (empty($client['registered_at'])) return null;
+
+    set_session('ss_rb_license_remote_checked_once', 1);
+    $result = rb_license_check_remote();
+    return $result;
+}
+
 function rb_license_admin_notice_tail()
 {
     global $is_admin;
@@ -34,10 +49,8 @@ function rb_license_admin_notice_tail()
             $message = "빌더 설치가 필요합니다.\n빌더설정 메뉴에서 빌더를 설치해주세요.";
         }
     } else {
-        $checked_once = (int) get_session('ss_rb_license_remote_checked_once');
-        if (!$checked_once) {
-            set_session('ss_rb_license_remote_checked_once', 1);
-            $check = rb_license_check_remote();
+        $check = rb_license_admin_check_once($client);
+        if ($check !== null) {
             $client = rb_license_client_get();
             if (empty($client['registered_at'])) {
                 $message = "빌더 토큰 등록이 필요합니다.\n빌더설정 메뉴에서 토큰을 등록해주세요.";
