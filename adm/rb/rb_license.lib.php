@@ -267,6 +267,21 @@ function rb_license_stream_failure($message)
     return 'PHP HTTPS 통신이 정상적인 응답을 받지 못했습니다';
 }
 
+function rb_license_curl_ca_file()
+{
+    $ca_candidates = array(
+        ini_get('curl.cainfo'),
+        ini_get('openssl.cafile'),
+        dirname(PHP_BINARY).'/curl-ca-bundle.crt',
+        dirname(PHP_BINARY).'/extras/ssl/cacert.pem',
+    );
+    foreach ($ca_candidates as $ca_file) {
+        // open_basedir 제한형 호스팅에서는 시스템 경로 조회 경고를 건너뜁니다.
+        if ($ca_file && @is_readable($ca_file)) return $ca_file;
+    }
+    return '';
+}
+
 function rb_license_http_post($path, $payload)
 {
     $url = RB_LICENSE_API_BASE.'/'.ltrim($path, '/');
@@ -317,20 +332,8 @@ function rb_license_http_post($path, $payload)
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_ENCODING => '',
                 );
-                $ca_candidates = array(
-                    ini_get('curl.cainfo'),
-                    ini_get('openssl.cafile'),
-                    dirname(PHP_BINARY).'/curl-ca-bundle.crt',
-                    dirname(PHP_BINARY).'/extras/ssl/cacert.pem',
-                );
-                foreach ($ca_candidates as $ca_file) {
-                    // open_basedir 제한형 호스팅에서는 PHP 실행파일 기준의 시스템 경로를
-                    // 조회하는 것만으로도 경고가 출력될 수 있으므로 접근 불가 경로는 조용히 건너뜁니다.
-                    if ($ca_file && @is_readable($ca_file)) {
-                        $curl_options[CURLOPT_CAINFO] = $ca_file;
-                        break;
-                    }
-                }
+                $ca_file = rb_license_curl_ca_file();
+                if ($ca_file) $curl_options[CURLOPT_CAINFO] = $ca_file;
                 if (!curl_setopt_array($ch, $curl_options)) {
                     $connection_code = 'curl_setup_failed';
                     $connection_error = 'cURL 통신 설정에 실패했습니다.';
@@ -636,6 +639,74 @@ function rb_service_versions_cache_read()
     }
     if ($json === false || strlen($json) > 65536) return array();
     return rb_service_version_map(json_decode($json, true, 4));
+}
+
+// 버전관리 화면에서만 공개 목록을 조회합니다. 인증정보와 설치된 기능 목록은 보내지 않습니다.
+function rb_service_versions_fetch()
+{
+    $url = RB_LICENSE_API_BASE.'/versions.json?v='.time();
+    $headers = array('Accept: application/json', 'Cache-Control: no-cache');
+    $json = false;
+    if (!rb_license_prefers_https_stream() && function_exists('curl_init')) {
+        $ch = curl_init($url);
+        if ($ch !== false) {
+            try {
+                $options = array(
+                    CURLOPT_HTTPHEADER => $headers,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CONNECTTIMEOUT => 1,
+                    CURLOPT_TIMEOUT => 2,
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_MAXFILESIZE => 65536,
+                );
+                $ca_file = rb_license_curl_ca_file();
+                if ($ca_file) $options[CURLOPT_CAINFO] = $ca_file;
+                if (curl_setopt_array($ch, $options)) {
+                    $json = curl_exec($ch);
+                    if ($json !== false && (int) curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) return array();
+                }
+            } finally {
+                if (PHP_VERSION_ID < 80000) curl_close($ch);
+            }
+        }
+    }
+    if ($json === false && function_exists('file_get_contents') && ini_get('allow_url_fopen')) {
+        $context = stream_context_create(array(
+            'http' => array('method' => 'GET', 'header' => implode("\r\n", $headers),
+                'timeout' => 2, 'follow_location' => 0),
+            'ssl' => array('verify_peer' => true, 'verify_peer_name' => true),
+        ));
+        $http_response_header = array();
+        $json = @file_get_contents($url, false, $context, 0, 65537);
+        if ($json === false) return array();
+        $response_headers = function_exists('http_get_last_response_headers') ? http_get_last_response_headers() : $http_response_header;
+        if (empty($response_headers[0]) || !preg_match('~^HTTP/\S+\s+200\b~i', $response_headers[0])) return array();
+    }
+    if (!is_string($json) || strlen($json) > 65536) return array();
+    $versions = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $json), false, 4);
+    return is_object($versions) ? rb_service_version_map((array) $versions) : array();
+}
+
+function rb_service_versions_for_admin($check)
+{
+    // 이번 요청에서 라이선스를 확인했다면 같은 응답의 버전을 곧바로 사용합니다.
+    if (!empty($check['success']) && isset($check['data']['service_versions'])) {
+        $versions = rb_service_version_map($check['data']['service_versions']);
+        if ($versions) return $versions;
+    }
+
+    $cached = rb_service_versions_cache_read();
+    try {
+        $versions = rb_service_versions_fetch();
+        if (!$versions) return $cached;
+        if ($versions !== $cached) rb_service_versions_cache_write($versions);
+    } catch (Throwable $error) {
+        // 캐시를 쓸 수 없는 호스팅에서도 방금 받은 목록은 표시합니다.
+        return !empty($versions) ? $versions : $cached;
+    }
+    return $versions;
 }
 
 function rb_license_check_remote()
