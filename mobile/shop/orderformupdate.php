@@ -116,6 +116,7 @@ if ($cart_validation_error !== '') {
         && get_session('P_TID') && inicis_tno_is_used(get_session('P_TID'))) {
         set_session('P_TID', '');
         set_session('P_AMT', '');
+        set_session('P_TYPE', '');
         set_session('P_HASH', '');
         alert('이미 처리된 결제 정보입니다. 주문내역을 확인해 주세요.', G5_SHOP_URL);
     }
@@ -499,6 +500,11 @@ $od_tno    = '';
 // 무통장 요청에 넣은 tno·pg_price·od[od_id]로 자동취소가 실행되지 않게 한다. (KVE-2026-3784)
 $tno = $pg_price = $app_no = $od_app_no = $od_receipt_time = '';
 $od = $pp = array();
+// 요청으로 넘어온 값을 지우고 이번 PG 승인 결과만 사용한다.
+$pg_is_vbank = false;
+$method = $pay_type = '';
+// 가상계좌 승인에는 요청한 카드·휴대폰 등의 정보가 없을 수 있다.
+$card_name = $commid = $mobile_no = $bank_name = '';
 
 // PG사의 가상계좌 또는 계좌이체의 자동 현금영수증 초기배열값
 $pg_receipt_infos = array(
@@ -527,6 +533,9 @@ else if ($od_settle_case == "계좌이체")
     switch($default['de_pg_service']) {
         case 'lg':
             include G5_SHOP_PATH.'/lg/xpay_result.php';
+            break;
+        case 'toss':
+            include G5_SHOP_PATH.'/toss/toss_result.php';
             break;
         case 'inicis':
             if (!empty($_POST['inicis_pro']))
@@ -724,8 +733,27 @@ $od_kcp_site_cd = ($od_pg === 'kcp' && isset($g_conf_site_cd))
 $od_lg_mid = ($od_pg === 'lg' && isset($LGD_MID))
     ? sql_escape_string($LGD_MID) : '';
 
-// 주문금액과 결제금액이 일치하는지 체크
+// 입금 대기 중인 가상계좌를 다른 결제수단의 입금 완료로 저장하지 않는다.
 if((string)$tno !== '') {
+    // 5.6.71 이전 코어도 PG가 돌려준 결제수단을 확인할 수 있는 경우 함께 검사한다.
+    if (($od_pg === 'toss' && $method === '가상계좌')
+        || ($od_pg === 'lg' && $pay_type === 'SC0040')) {
+        $pg_is_vbank = true;
+    }
+
+    if ($pg_is_vbank && $od_settle_case !== '가상계좌') {
+        $cancel_msg = '결제수단 불일치';
+        // 구 이니시스 취소 모듈도 실제 승인된 가상계좌의 채번을 취소하도록 한다.
+        $rb_requested_settle_case = $od_settle_case;
+        if ($od_pg === 'inicis') $od_settle_case = '가상계좌';
+        include G5_SHOP_PATH.'/cancel_pg.inc.php';
+        $od_settle_case = $rb_requested_settle_case;
+        if(function_exists('add_order_post_log')) add_order_post_log($cancel_msg);
+        alert("선택한 결제수단과 승인된 결제수단이 일치하지 않아 주문을 중단했습니다.\n발급된 가상계좌에는 입금하지 마십시오.", G5_SHOP_URL);
+        exit;
+    }
+
+    // 주문금액과 결제금액이 일치하는지 체크
     if((int)$order_price !== (int)$pg_price) {
         $cancel_msg = '결제금액 불일치';
 
